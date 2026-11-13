@@ -13,3 +13,6 @@
 *.aab
 .env
 supabase/.temp/
+
+# backend (Node)
+node_modules/
