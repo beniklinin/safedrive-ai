@@ -1,0 +1,79 @@
+package com.safedrive.brain
+
+import com.safedrive.contract.Brain
+import com.safedrive.contract.IncomingMessage
+import com.safedrive.contract.StateListener
+import com.safedrive.contract.Voice
+import com.safedrive.contract.VoiceState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** Forwards voice states to whichever listener the drive screen registered (may change or be null). */
+class StateRelay : StateListener {
+    @Volatile var target: StateListener? = null
+
+    override fun onStateChange(state: VoiceState) {
+        target?.onStateChange(state)
+    }
+}
+
+/**
+ * The partner's side of the shared contract: implements both [Brain] and [Voice].
+ * The system calls onMessage / driveMode; the screen or wheel button calls startListening.
+ * Runs one dialog at a time on [scope] (main thread). Messages arriving mid-dialog are queued
+ * and read later on "תקרא לי הודעות".
+ */
+class VoiceController(
+    private val engine: DialogEngine,
+    private val speaker: Speaker,
+    private val scope: CoroutineScope,
+    private val log: DialogLog,
+    private val relay: StateRelay,
+) : Brain, Voice {
+
+    private var driving = true // until the system's Bluetooth / Drive Mode logic calls driveMode()
+    private var job: Job? = null
+
+    override fun setStateListener(listener: StateListener?) {
+        relay.target = listener
+    }
+
+    override fun driveMode(on: Boolean) {
+        scope.launch {
+            driving = on
+            log.log(if (on) "🚗 מצב נהיגה פעיל" else "🅿️ מצב נהיגה כבוי")
+            if (!on) stopCurrent()
+        }
+    }
+
+    /** May be called from the notification listener thread; hops to [scope]. */
+    override fun onMessage(msg: IncomingMessage) {
+        scope.launch {
+            if (!driving) return@launch
+            if (job?.isActive == true) {
+                engine.enqueue(msg)
+                log.log("📥 נכנסה לתור: ${msg.sender}")
+            } else {
+                job = scope.launch { engine.handleIncoming(msg) }
+            }
+        }
+    }
+
+    /** A tap while something is happening = stop (spec 2.5 barge-in, button version). */
+    override fun startListening() {
+        scope.launch {
+            if (job?.isActive == true) {
+                stopCurrent()
+                log.log("⏹ עצרתי")
+            } else {
+                job = scope.launch { engine.handleUserTurn() }
+            }
+        }
+    }
+
+    private fun stopCurrent() {
+        speaker.stop()
+        job?.cancel() // cancelling can never send: sendReply only runs after an explicit "שלח"
+    }
+}

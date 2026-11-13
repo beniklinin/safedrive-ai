@@ -1,0 +1,5 @@
+# Copy these lines into local.properties (gitignored; Android Studio also writes sdk.dir there).
+# Local backend from a phone over USB: run `adb reverse tcp:8787 tcp:8787`, then use http://localhost:8787/ai
+# Railway: https://<service>.up.railway.app/ai
+safedrive.proxyUrl=http://localhost:8787/ai
+safedrive.proxySecret=change-me-to-the-same-value-as-backend-SAFEDRIVE_SHARED_SECRET
