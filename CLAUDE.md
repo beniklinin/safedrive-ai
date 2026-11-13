@@ -8,17 +8,14 @@ explicit voice confirmation, and takes notes. Two developers: Beni and a partner
 
 ## Working rules (non-negotiable)
 
-1. **One question at a time.** Work in Plan Mode: plan first, get approval, then execute.
-2. **Don't guess.** If a requirement, API or decision is unclear or missing, stop and ask
-   instead of inventing an answer.
-3. **MVP only, per the spec.** No features or extras beyond `docs/SPEC.md` without explicit approval.
-4. **Fixed stack:** Supabase is the database only, the backend is a separate Node.js + TypeScript
-   server on Railway, and the app is native Android (Kotlin + Jetpack Compose). Don't change the
-   stack without approval.
-5. **Every stage ends with tests passing and a commit pushed to GitHub.** Don't move to the next
-   stage until all tests pass.
-6. **Every feature is built off `dev`** and reaches `main` only after full regression tests.
-7. **At the end of every stage, update the docs** (`docs/PROGRESS.md`, `docs/DECISIONS.md`) and this file.
+1. **No code without a plan.** Plan in Plan Mode and get Beni's approval before writing any code.
+2. **Don't assume.** When something is unclear, ask, one question at a time.
+3. **Basic MVP first, no extras.** Nothing beyond `docs/SPEC.md` without explicit approval.
+4. **Fixed stack:** Supabase is the database only. The backend is Node.js + TypeScript on Railway.
+   The app is Kotlin (Android, Jetpack Compose).
+5. **Every stage transition = commit + tests + regression.** Don't move on until all of them pass.
+6. **Branches:** `feature/*` → `dev` through a PR → `main` only after tests.
+7. **After every significant change, update `CLAUDE.md` and `docs/`** (`PROGRESS.md`, `DECISIONS.md`).
 
 Language: documentation in `docs/` is in Hebrew. `CLAUDE.md`, code comments and commit messages are in English.
 
