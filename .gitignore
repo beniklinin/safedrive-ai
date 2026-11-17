@@ -13,3 +13,6 @@
 *.aab
 .env
 supabase/.temp/
+
+# Obsidian (docs/ vault)
+docs/.obsidian/workspace*.json
