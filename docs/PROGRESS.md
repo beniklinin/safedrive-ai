@@ -20,6 +20,7 @@
   - תשובת הבדיקה נשלחה בפרטי והגיעה לאיש הקשר.
   - בהודעה מקבוצה כפתור השליחה מושבת.
   - ‏logcat מכיל רק מזהים ומטא-דאטה, בלי תוכן.
+- ‏`connectedAndroidTest` רץ על הטלפון: ‏`DriveScreenTest.tapStartsListening` עבר (1/1). הדגל `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` משאיר את האפליקציה מותקנת, כך שהגישה להתראות לא אובדת.
 - ההתקנה נעשתה ב-Wireless debugging (`adb pair` ואז `adb connect`). בחיבור USB, ‏Windows שייך את ממשק ה-ADB של סמסונג לדרייבר WinUSB הכללי, ו-adb לא ראה את הטלפון.
 
 **פתוח**
@@ -38,7 +39,7 @@
 - כללי אבטחה נוספו ל-`CLAUDE.md`. תיקנו את ה-mocks לפיהם: הם רושמים ללוג רק מזהים, ו-`MockBrain` לא שולח תשובה בלי אישור. ‏`MockBrainTest` מכיל עכשיו 3 בדיקות, וכולן עוברות (אחת מהן בודקת prompt injection).
 
 **פתוח**
-- **להריץ את `DriveScreenTest` (‏`./gradlew connectedAndroidTest`) על הטלפון של בני.** דילגנו על האמולטור כי אין במחשב מספיק זיכרון. חובה לפני מיזוג `dev` ← `main`.
+- ~~להריץ את `DriveScreenTest` על הטלפון של בני~~: עבר ב-18.11 (ראו הרשומה למעלה).
 - צעד ידני: לפתוח את `docs/` כ-vault ב-Obsidian ולבדוק את הקישורים.
 - נדחה לאחרי 20.11: hook תיעוד, ‏pre-commit ושער אבטחה, שלד Backend ו-Skills ל-UI.
 
