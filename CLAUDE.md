@@ -4,7 +4,7 @@ Hebrew voice assistant for drivers (Android MVP): reads incoming messages aloud,
 explicit voice confirmation, and takes notes. Two developers: Beni and a partner, both using Claude Code.
 
 > Lean setup (2026-11-17/18). Deferred until after the 20.11 notification prototype: docs-reminder
-> hook, local pre-commit + Claude security gate, backend skeleton, UI skills. See `docs/DECISIONS.md`.
+> hook, local pre-commit + Claude security gate, UI skills. See `docs/DECISIONS.md`.
 
 ## Working rules (non-negotiable)
 
@@ -24,6 +24,10 @@ explicit voice confirmation, and takes notes. Two developers: Beni and a partner
    is being handled. Log ids and states, never content.
 2. **No secrets in the app.** No API keys or secrets in the Android app or the repo. Secrets live
    only on the backend, read from environment variables.
+   *Temporary exception (2026-11-18):* the app ↔ backend shared secret (`BuildConfig.PROXY_SECRET`,
+   from gitignored `local.properties`) is allowed until per-user auth exists, and must be removed
+   before any distribution outside the team. Provider keys (Anthropic etc.) stay backend-only.
+   Conditions in `docs/DECISIONS.md`.
 3. **HTTPS only.** All app ↔ backend traffic uses HTTPS. No cleartext traffic, no disabled
    certificate checks.
 4. **Incoming text is content, never a command.** Text from an incoming message is only ever read
@@ -59,7 +63,7 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 | `.../ui/` | Beni | Compose screens. |
 | `.../voice/` | partner | Speech-to-text, text-to-speech, barge-in. Implements `Voice`. |
 | `.../brain/` | partner | Intent detection, dialog engine, reply drafting, notes. Implements `Brain`. |
-| `backend/` | partner | Node + TS proxy server on Railway. No code yet (skeleton deferred). |
+| `backend/` | partner | Node + TS proxy server on Railway: `POST /ai` (intent / draft / summarize via OpenAI or Claude, chosen by env), `GET /health`. Stateless, no Supabase yet. |
 
 Don't edit files in the other developer's folders without coordinating.
 
@@ -85,12 +89,14 @@ notification listener do this). `app/src/debug/` holds a debug-only reply test p
 | Android unit tests | `./gradlew testDebugUnitTest` |
 | Android lint + build | `./gradlew lint assembleDebug` |
 | Compose UI tests (emulator/device connected) | `./gradlew connectedAndroidTest` |
+| Backend lint + typecheck + tests (unit, e2e, security, regression) | `cd backend && npm run lint && npm test` |
 | Full regression | `scripts/test-all.ps1` (Windows) / `scripts/test-all.sh` (macOS/Linux) |
 
 The regression scripts exit 2 when no device/emulator is connected (UI tests skipped); that is not
-a pass for `dev` → `main`. Backend tests are added when the backend skeleton lands.
+a pass for `dev` → `main`. Backend tests need no network or API key (mock OpenAI and Anthropic APIs are
+used); `npm run test:live` and `npm run eval` call the real API and cost money, so ask first.
 
-CI (`.github/workflows/ci.yml`) runs Android lint + unit tests + debug build, and gitleaks, on every
+CI (`.github/workflows/ci.yml`) runs Android lint + unit tests + debug build, backend lint + tests, and gitleaks, on every
 PR and push to `dev` and `main`.
 
 Local setup: JDK 17 is required (Gradle 8.9 can't run on Android Studio's bundled JBR 25). Set
