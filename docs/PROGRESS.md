@@ -7,9 +7,10 @@
 **הסתיים (הקמה רזה, ראו [[DECISIONS]])**
 - שלב ב': ‏`docs/` הוא vault, ‏`spec.md` עבר ל-[[SPEC]] (Backend ב-Railway, ו-Supabase כמסד נתונים בלבד), נוספו [[DECISIONS]] ו-[[README|דף בית]], ו-`server/` שונה ל-`backend/`.
 - Build מקומי: ‏JDK 17 (Temurin דרך scoop, כי ה-JBR של Android Studio הוא Java 25 ו-Gradle 8.9 לא רץ עליו). ‏AGP הוריד לבד את platform 35. ‏`local.properties` עם נתיב ה-SDK (בלי git).
-- בדיקות: ‏`MockBrainTest` (2 בדיקות unit עוברות), ‏`DriveScreenTest` (Compose UI, מתקמפל). ‏lint: אפס שגיאות, 23 אזהרות.
+- בדיקות: ‏`MockBrainTest` (בדיקות unit), ‏`DriveScreenTest` (Compose UI, מתקמפל). ‏lint: אפס שגיאות, 23 אזהרות.
 - ‏CI: ‏`.github/workflows/ci.yml` עם Android (lint, ‏unit ו-build) ו-gitleaks.
 - רגרסיה: ‏`scripts/test-all.ps1` ו-`scripts/test-all.sh`.
+- כללי אבטחה נוספו ל-`CLAUDE.md`. תיקנו את ה-mocks לפיהם: הם רושמים ללוג רק מזהים, ו-`MockBrain` לא שולח תשובה בלי אישור. ‏`MockBrainTest` מכיל עכשיו 3 בדיקות, וכולן עוברות (אחת מהן בודקת prompt injection).
 
 **פתוח**
 - **להריץ את `DriveScreenTest` (‏`./gradlew connectedAndroidTest`) על הטלפון של בני.** דילגנו על האמולטור כי אין במחשב מספיק זיכרון. חובה לפני מיזוג `dev` ← `main`.

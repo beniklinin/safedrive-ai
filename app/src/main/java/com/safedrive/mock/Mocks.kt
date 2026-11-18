@@ -12,11 +12,14 @@ import com.safedrive.contract.VoiceState
 
 private const val TAG = "SafeDriveMock"
 
-/** דמה של המוח: רושם ללוג ועונה ״קיבלתי״ על כל הודעה שאינה מקבוצה. */
+/**
+ * דמה של המוח: רושם ללוג רק מזהה ומקור, ולא שולח תשובה.
+ * המוח האמיתי קורא ל-sender().sendReply רק אחרי אישור קולי מפורש (Security rules ב-CLAUDE.md).
+ */
 class MockBrain(private val sender: () -> MessageSender) : Brain {
     override fun onMessage(msg: IncomingMessage) {
-        Log.d(TAG, "onMessage: $msg")
-        if (!msg.isGroup) sender().sendReply(msg.id, "קיבלתי (תשובת דמה)")
+        // Never log message content (sender name or text): ids and metadata only.
+        Log.d(TAG, "onMessage: id=${msg.id} app=${msg.app} group=${msg.isGroup}")
     }
 
     override fun driveMode(on: Boolean) {
@@ -44,7 +47,8 @@ class MockVoice : Voice {
 /** דמה של המערכת, בשביל השותף: רושם ללוג במקום לשלוח. */
 class MockMessageSender : MessageSender {
     override fun sendReply(id: String, text: String): Boolean {
-        Log.d(TAG, "sendReply($id): $text")
+        // Never log reply content.
+        Log.d(TAG, "sendReply: id=$id length=${text.length}")
         return true
     }
 }
