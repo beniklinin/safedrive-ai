@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+(cd backend && npm ci --silent && npm run lint && npm test)
+
 ./gradlew lint testDebugUnitTest assembleDebug --console=plain
 
 if adb get-state >/dev/null 2>&1; then

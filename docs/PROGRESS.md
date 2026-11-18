@@ -2,6 +2,16 @@
 
 החדש למעלה. התוכנית המלאה: שלבים ‎-1, 0, ב'–ו' וסיום.
 
+## 2026-11-18 – השותף: שלד ה-Backend (`feature/server-setup`)
+
+**הסתיים**
+- `backend/`: שרת מתווך ב-Node.js + TypeScript ל-Railway: ‏`POST /ai` ‏(intent / draft / summarize) ו-`GET /health`. ראו [[DECISIONS]].
+- בדיקות: unit, ‏e2e (תהליך שרת אמיתי מול API מדומה של Anthropic), ‏security (אימות, תקרות גודל, הגבלת קצב, אין תוכן בלוגים, אין מפתחות בריפו) ו-regression.
+- ‏CI: נוסף job ‏`backend`. גם `scripts/test-all.*` מריצים עכשיו את בדיקות ה-backend.
+
+**פתוח**
+- פריסה ל-Railway, ואחריה חיבור כתובת השרת והסוד לאפליקציה דרך `local.properties`.
+
 ## 2026-11-18 – אב טיפוס התראות (ענף `feature/notifications`)
 
 **הסתיים**

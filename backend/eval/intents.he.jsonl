@@ -1,0 +1,30 @@
+{"utterance": "תקרא לי הודעות", "intent": "read_messages"}
+{"utterance": "מה חדש?", "intent": "read_messages"}
+{"utterance": "מי כתב לי", "intent": "read_messages"}
+{"utterance": "יש לי הודעות חדשות?", "intent": "read_messages"}
+{"utterance": "תענה לו שאני בדרך", "intent": "reply"}
+{"utterance": "תגיד לה שבעוד חצי שעה", "intent": "reply"}
+{"utterance": "תציע תשובה", "intent": "reply"}
+{"utterance": "תכתוב לו שאני אחזור אליו אחרי הצהריים", "intent": "reply"}
+{"utterance": "תשלח לאופק שאני מאחר בעשר דקות", "intent": "new_message", "contact": "אופק"}
+{"utterance": "תכתוב לאמא שאני מגיע בעוד רבע שעה", "intent": "new_message", "contact": "אמא"}
+{"utterance": "שלח הודעה לדני מהעבודה שהלקוח ביטל", "intent": "new_message", "contact": "דני"}
+{"utterance": "תשלח לשירה שאני תקוע בפקק", "intent": "new_message", "contact": "שירה"}
+{"utterance": "תרשום רעיון למשחק שלב עם ברקים", "intent": "note"}
+{"utterance": "תעשה פתק שהשער ברחובות צריך ציר חדש", "intent": "note"}
+{"utterance": "יש לי רעיון לעשות מבצע לקוחות בחורף", "intent": "note"}
+{"utterance": "תזכיר לי מחר בשמונה להתקשר לחשמלאי", "intent": "reminder"}
+{"utterance": "תזכיר לי בערב לקנות מסנן לרכב", "intent": "reminder"}
+{"utterance": "בעוד שעה תזכיר לי לתדלק", "intent": "reminder"}
+{"utterance": "תזכורת ליום ראשון בבוקר לשלם ביטוח", "intent": "reminder"}
+{"utterance": "תוסיף לרשימה חלב ולחם", "intent": "task"}
+{"utterance": "תוסיף לרשימת הקניות ביצים ועגבניות", "intent": "task"}
+{"utterance": "משימה להחליף צמיגים ברכב", "intent": "task"}
+{"utterance": "נסיעה ללקוח ברחובות לתיקון שער", "intent": "trip_log"}
+{"utterance": "תרשום ביומן נסיעות חיפה פגישה עם ספק", "intent": "trip_log"}
+{"utterance": "אל תפריע לי עד שאגיע", "intent": "dnd"}
+{"utterance": "תשתיק את כולם לחצי שעה", "intent": "dnd"}
+{"utterance": "מה מזג האוויר", "intent": "unknown"}
+{"utterance": "אממ אה טוב", "intent": "unknown"}
+{"utterance": "ok send to Ofek that I'm late", "intent": "new_message", "contact": "Ofek"}
+{"utterance": "תענה לו סבבה אחי נדבר", "intent": "reply"}

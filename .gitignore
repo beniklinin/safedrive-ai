@@ -16,3 +16,6 @@ supabase/.temp/
 
 # Obsidian (docs/ vault)
 docs/.obsidian/workspace*.json
+
+# Backend (Node)
+node_modules/
