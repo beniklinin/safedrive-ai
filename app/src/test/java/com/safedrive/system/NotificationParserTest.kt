@@ -1,0 +1,66 @@
+package com.safedrive.system
+
+import com.safedrive.contract.SourceApp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NotificationParserTest {
+    private fun raw(
+        pkg: String = "com.whatsapp",
+        key: String = "k1",
+        sender: String? = "Dana",
+        text: String? = "hi",
+        ts: Long = 1000,
+        summary: Boolean = false,
+        group: Boolean = false,
+    ) = RawNotification(key, pkg, summary, null, group, sender, text, ts)
+
+    @Test
+    fun mapsSupportedPackages() {
+        assertEquals(SourceApp.WHATSAPP, NotificationParser().parse(raw(pkg = "com.whatsapp"))?.app)
+        assertEquals(SourceApp.WHATSAPP, NotificationParser().parse(raw(pkg = "com.whatsapp.w4b"))?.app)
+        assertEquals(SourceApp.SMS, NotificationParser().parse(raw(pkg = "com.google.android.apps.messaging"))?.app)
+        assertEquals(SourceApp.SMS, NotificationParser().parse(raw(pkg = "com.samsung.android.messaging"))?.app)
+    }
+
+    @Test
+    fun ignoresOtherApps() {
+        assertNull(NotificationParser().parse(raw(pkg = "org.telegram.messenger")))
+        assertNull(NotificationParser().parse(raw(pkg = "com.android.chrome")))
+    }
+
+    @Test
+    fun ignoresGroupSummary() {
+        assertNull(NotificationParser().parse(raw(summary = true)))
+    }
+
+    @Test
+    fun ignoresOwnMessageAndEmptyText() {
+        assertNull(NotificationParser().parse(raw(sender = null)))
+        assertNull(NotificationParser().parse(raw(text = " ")))
+    }
+
+    @Test
+    fun dropsRepostOfSameMessage() {
+        val parser = NotificationParser()
+        assertNotNull(parser.parse(raw(ts = 1000)))
+        assertNull(parser.parse(raw(ts = 1000)))
+        assertNull(parser.parse(raw(ts = 900)))
+        assertNotNull(parser.parse(raw(ts = 2000)))
+    }
+
+    @Test
+    fun dedupeIsPerConversation() {
+        val parser = NotificationParser()
+        assertNotNull(parser.parse(raw(key = "a", ts = 1000)))
+        assertNotNull(parser.parse(raw(key = "b", ts = 1000)))
+    }
+
+    @Test
+    fun keepsGroupFlag() {
+        assertTrue(NotificationParser().parse(raw(group = true))!!.isGroup)
+    }
+}

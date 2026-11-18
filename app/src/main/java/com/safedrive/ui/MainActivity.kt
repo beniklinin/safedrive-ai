@@ -5,10 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,11 +29,46 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.safedrive.contract.SafeDrive
 import com.safedrive.contract.VoiceState
+import com.safedrive.system.NotificationAccess
 
 class MainActivity : ComponentActivity() {
+    private var hasNotificationAccess by mutableStateOf(true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { DriveScreen() }
+        SafeDrive.init(this)
+        setContent {
+            Column(Modifier.fillMaxSize().background(Color(0xFF121212))) {
+                if (!hasNotificationAccess) {
+                    NotificationAccessBanner { NotificationAccess.openSettings(this@MainActivity) }
+                }
+                Box(Modifier.weight(1f)) { DriveScreen() }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Re-check after the user returns from system settings.
+        hasNotificationAccess = NotificationAccess.isGranted(this)
+    }
+}
+
+/** Shown only while notification access is missing: explains why, then opens system settings. */
+@Composable
+fun NotificationAccessBanner(onGrant: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().background(Color(0xFF263238)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "כדי להקריא לך הודעות בזמן נהיגה, SafeDrive צריכה גישה להתראות. תוכן ההודעות לא נשמר.",
+            color = Color.White,
+            fontSize = 18.sp,
+        )
+        Button(onClick = onGrant, modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp)) {
+            Text("לאישור גישה", fontSize = 20.sp)
+        }
     }
 }
 
