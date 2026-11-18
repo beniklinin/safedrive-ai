@@ -1,0 +1,4 @@
+# Copy these lines into local.properties (gitignored; Android Studio also writes sdk.dir there).
+# HTTPS only (CLAUDE.md security rule 3); the build fails on an http:// URL. Leave blank to run the AI offline.
+safedrive.proxyUrl=https://<service>.up.railway.app/ai
+safedrive.proxySecret=change-me-to-the-same-value-as-backend-SAFEDRIVE_SHARED_SECRET

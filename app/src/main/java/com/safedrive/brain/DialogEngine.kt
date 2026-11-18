@@ -1,0 +1,406 @@
+package com.safedrive.brain
+
+import com.safedrive.contract.IncomingMessage
+import com.safedrive.contract.MessageSender
+import com.safedrive.contract.StateListener
+import com.safedrive.contract.VoiceState
+import java.time.LocalDateTime
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * The conversation logic (spec sections 2.6, 2.7, 3, 7). Pure Kotlin, no Android, so it is unit-testable.
+ *
+ * IRON RULE: sendReply() is called in exactly one place — confirmAndSend(), after the
+ * driver heard recipient + text and answered "שלח"/"כן". Silence never counts as approval.
+ * Incoming message text is only ever spoken or passed to the AI as data; it is never matched
+ * as a command.
+ *
+ * [sender] is a provider (like MockBrain's) so the system part can be swapped in SafeDrive.kt later.
+ */
+class DialogEngine(
+    private val speaker: Speaker,
+    private val ears: Ears,
+    private val ai: AiClient,
+    private val sender: () -> MessageSender,
+    private val drafts: DraftStore,
+    private val notes: NoteStore,
+    private val state: StateListener,
+    private val log: DialogLog = DialogLog { },
+    private val timeouts: Timeouts = Timeouts(),
+    private val now: () -> LocalDateTime = LocalDateTime::now,
+    private val transcript: Transcript = Transcript { },
+) {
+    data class Timeouts(
+        val commandMs: Long = 6_000,
+        val confirmMs: Long = 8_000,     // spec 2.6: no answer within 8 s → draft, not sent
+        val dictationMs: Long = 180_000, // spec 2.7: max 3 minutes per note
+    )
+
+    companion object {
+        const val SUMMARY_WORDS = 40
+        const val LOW_CONFIDENCE = 0.6
+        private const val MAX_MISSES = 3
+    }
+
+    private val pending = ArrayDeque<IncomingMessage>()
+    private var lastMessage: IncomingMessage? = null
+    private var lastSpoken: String? = null
+
+    val pendingCount: Int get() = pending.size
+
+    fun enqueue(msg: IncomingMessage) {
+        pending.addLast(msg)
+    }
+
+    // ---------------------------------------------------------------- entry points
+
+    /** A new message arrived while driving. */
+    suspend fun handleIncoming(msg: IncomingMessage) = session {
+        lastMessage = msg
+        val where = if (msg.isGroup) " בקבוצה" else ""
+        speak("הודעה חדשה$where מ${msg.sender}. להקריא?")
+        when (LocalCommands.match(listen(ListenMode.COMMAND, timeouts.commandMs))) {
+            Command.Yes, Command.Send -> readAndOfferReply(msg)
+            Command.No, Command.Skip, Command.Cancel -> {
+                pending.addLast(msg)
+                speak("בסדר, אקריא אחר כך.")
+            }
+            else -> pending.addLast(msg) // silence / stop / unclear: keep it unread, stay quiet
+        }
+    }
+
+    /** The driver pressed the button / tapped the screen. */
+    suspend fun handleUserTurn() = session {
+        val heard = listen(ListenMode.COMMAND, timeouts.commandMs) ?: return@session
+        handleUtterance(heard)
+    }
+
+    // ---------------------------------------------------------------- user-initiated
+
+    private suspend fun handleUtterance(first: String) {
+        when (LocalCommands.match(first)) {
+            Command.Dictate -> return dictate()
+            Command.Stop, Command.Cancel, Command.No, Command.Skip -> return
+            Command.Repeat -> {
+                lastSpoken?.let { speak(it) }
+                return
+            }
+            Command.Yes, Command.Send, is Command.Change -> {
+                speak("אין כרגע משהו לאשר.")
+                return
+            }
+            null -> Unit
+        }
+
+        // Spec 3 "when the system did not understand": 1) ask to repeat 2) yes/no question 3) keep as note.
+        var utterance = first
+        for (attempt in 1..2) {
+            val result = think { ai.intent(utterance, dictation = false) }
+            if (result == null) return saveOffline(utterance)
+            if (result.intent != Intents.UNKNOWN) {
+                if (result.confidence < LOW_CONFIDENCE && !confirmUnderstanding(result)) return
+                return dispatch(result)
+            }
+            if (attempt == 1) {
+                speak("לא הבנתי, אפשר לחזור?")
+                utterance = listen(ListenMode.COMMAND, timeouts.commandMs) ?: return
+            }
+        }
+        speak("עדיין לא הבנתי. לשמור את זה כפתק?")
+        when (LocalCommands.match(listen(ListenMode.COMMAND, timeouts.commandMs))) {
+            Command.No, Command.Cancel, Command.Stop -> speak("בסדר.")
+            else -> {
+                notes.save(Record(RecordType.NOTE, utterance, null))
+                speak("שמרתי כפתק.")
+            }
+        }
+    }
+
+    private suspend fun dispatch(r: IntentResult) {
+        when (r.intent) {
+            Intents.READ_MESSAGES -> readPending()
+            Intents.REPLY -> {
+                val target = lastMessage
+                if (target == null || !target.canReply) speak("אין הודעה שאפשר לענות עליה.")
+                else confirmAndSend(target, r.text.orEmpty())
+            }
+            Intents.NEW_MESSAGE -> {
+                // The shared contract only has sendReply(); new conversations come later.
+                drafts.saveDraft("new:${r.contact.orEmpty()}", r.text.orEmpty())
+                speak("שליחת הודעה חדשה עוד לא זמינה. שמרתי טיוטה ל${r.contact ?: "איש הקשר"}.")
+            }
+            Intents.NOTE, Intents.REMINDER, Intents.TASK, Intents.TRIP_LOG -> confirmRecord(r)
+            Intents.DND -> speak("מצב אל תפריע יגיע בגרסה הבאה.")
+            else -> speak("לא הבנתי.")
+        }
+    }
+
+    private suspend fun confirmUnderstanding(r: IntentResult): Boolean {
+        speak("הבנתי: ${describe(r)}. נכון?")
+        return when (LocalCommands.match(listen(ListenMode.COMMAND, timeouts.commandMs))) {
+            Command.Yes, Command.Send -> true
+            else -> {
+                speak("בסדר, ביטלתי.")
+                false
+            }
+        }
+    }
+
+    private suspend fun saveOffline(text: String) {
+        notes.save(Record(RecordType.NOTE, text, null))
+        speak("אין חיבור כרגע. שמרתי את מה שאמרת כפתק.")
+    }
+
+    // ---------------------------------------------------------------- messages
+
+    private suspend fun readPending() {
+        if (pending.isEmpty()) {
+            speak("אין הודעות חדשות.")
+            return
+        }
+        val batch = pending.toList()
+        pending.clear()
+        val senders = batch.map { it.sender }.distinct().joinToString(", ")
+        speak(if (batch.size == 1) "יש הודעה אחת מ$senders." else "יש ${batch.size} הודעות, מ: $senders.")
+        for ((i, msg) in batch.withIndex()) {
+            if (!readAndOfferReply(msg)) {
+                pending.addAll(batch.drop(i + 1)) // "עצור": keep the rest for later
+                return
+            }
+        }
+    }
+
+    /** @return false if the driver said stop (caller should not continue to the next message). */
+    private suspend fun readAndOfferReply(msg: IncomingMessage): Boolean {
+        pending.remove(msg)
+        lastMessage = msg
+
+        val body = if (wordCount(msg.text) > SUMMARY_WORDS) {
+            think { ai.summarize(msg) }?.let { "ההודעה ארוכה, בקצרה: $it" }
+                ?: "ההודעה ארוכה. ההתחלה: ${firstWords(msg.text, SUMMARY_WORDS)}"
+        } else {
+            msg.text
+        }
+        speak(body)
+        if (!msg.canReply) return true
+
+        speak("רוצה לענות?")
+        val answer = listen(ListenMode.COMMAND, timeouts.commandMs) ?: return true
+        val instruction = when (val cmd = LocalCommands.match(answer)) {
+            Command.Yes -> {
+                speak("מה לענות?")
+                listen(ListenMode.DICTATION, timeouts.dictationMs) ?: return true
+            }
+            Command.Stop -> return false
+            is Command.Change -> cmd.instruction
+            null -> answer // free text such as "תגיד לה שבעוד חצי שעה"
+            else -> return true
+        }
+        confirmAndSend(msg, instruction)
+        return true
+    }
+
+    private suspend fun confirmAndSend(msg: IncomingMessage, instruction: String) {
+        var draft = composeDraft(msg, instruction) ?: return
+        var misses = 0
+        while (true) {
+            // Spec risk table: the read-back names the recipient AND the content.
+            speak("התשובה ל${msg.sender}: \"$draft\". לשלוח?")
+            val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
+            if (answer == null) {
+                drafts.saveDraft(msg.id, draft)
+                speak("לא שמעתי אישור. שמרתי כטיוטה ולא שלחתי.")
+                return
+            }
+            when (val cmd = LocalCommands.matchConfirmation(answer)) {
+                Command.Send, Command.Yes -> {
+                    // The only send in the app. false = the system part could not send (e.g. no RemoteInput).
+                    if (sender().sendReply(msg.id, draft)) {
+                        speak("נשלח.")
+                    } else {
+                        drafts.saveDraft(msg.id, draft)
+                        speak("השליחה נכשלה. שמרתי כטיוטה.")
+                    }
+                    return
+                }
+                is Command.Change -> draft = composeDraft(msg, cmd.instruction) ?: return
+                Command.No, Command.Cancel, Command.Stop -> {
+                    speak("בוטל, לא נשלח.")
+                    return
+                }
+                Command.Repeat -> Unit
+                else -> {
+                    misses++
+                    if (misses >= MAX_MISSES) {
+                        drafts.saveDraft(msg.id, draft)
+                        speak("לא הבנתי. שמרתי כטיוטה ולא שלחתי.")
+                        return
+                    }
+                    speak(
+                        if (misses == 1) "לא הבנתי. אפשר לומר שלח, לא, או תשנה ל..."
+                        else "רק כן או לא, בבקשה."
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun composeDraft(msg: IncomingMessage, instruction: String): String? {
+        val drafted = think { ai.draftReply(msg, instruction) }?.trim()?.takeIf { it.isNotEmpty() }
+        if (drafted != null) return drafted
+        if (instruction.isNotBlank()) {
+            speak("הניסוח האוטומטי לא זמין, אשתמש במה שאמרת.")
+            return instruction
+        }
+        speak("אין חיבור, לא הצלחתי לנסח תשובה.")
+        return null
+    }
+
+    // ---------------------------------------------------------------- dictation & records
+
+    private suspend fun dictate() {
+        speak("מקשיב.")
+        val raw = listen(ListenMode.DICTATION, timeouts.dictationMs)
+            ?.removeSuffix(".")?.trim()?.removeSuffix("סיימתי")?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (raw == null) {
+            speak("לא שמעתי כלום.")
+            return
+        }
+        val r = think { ai.intent(raw, dictation = true) }
+        if (r == null) {
+            notes.save(Record(RecordType.NOTE, raw, null))
+            speak("אין חיבור. שמרתי את הפתק כמו שהוא.")
+            return
+        }
+        when (r.intent) {
+            Intents.NEW_MESSAGE, Intents.NOTE, Intents.REMINDER, Intents.TASK, Intents.TRIP_LOG -> dispatch(r)
+            else -> confirmRecord(r.copy(intent = Intents.NOTE, text = r.text ?: raw))
+        }
+    }
+
+    private suspend fun confirmRecord(r: IntentResult) {
+        val type = when (r.intent) {
+            Intents.REMINDER -> RecordType.REMINDER
+            Intents.TASK -> RecordType.TASK
+            Intents.TRIP_LOG -> RecordType.TRIP_LOG
+            else -> RecordType.NOTE
+        }
+        var text = r.text?.takeIf { it.isNotBlank() } ?: run {
+            speak("לא שמעתי מה לרשום.")
+            return
+        }
+        var misses = 0
+        while (true) {
+            speak("רשמתי ${describeRecord(type, text, r.time)}. לשמור?")
+            val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
+            if (answer == null) {
+                // Records stay on the phone and send nothing, so silence may save (spec 2.7 auto-save).
+                notes.save(Record(type, text, r.time))
+                speak("שמרתי.")
+                return
+            }
+            when (val cmd = LocalCommands.match(answer)) {
+                Command.Yes, Command.Send -> {
+                    notes.save(Record(type, text, r.time))
+                    speak("נשמר.")
+                    return
+                }
+                is Command.Change -> text = cmd.instruction
+                Command.No, Command.Cancel, Command.Stop -> {
+                    speak("לא נשמר.")
+                    return
+                }
+                Command.Repeat -> Unit
+                else -> {
+                    if (++misses >= 2) {
+                        notes.save(Record(type, text, r.time))
+                        speak("שמרתי, אפשר לערוך אחר כך.")
+                        return
+                    }
+                    speak("לא הבנתי. לשמור? כן או לא.")
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- wording helpers
+
+    private fun describe(r: IntentResult): String = when (r.intent) {
+        Intents.READ_MESSAGES -> "להקריא הודעות"
+        Intents.REPLY -> "לענות: ${r.text.orEmpty()}"
+        Intents.NEW_MESSAGE -> "הודעה ל${r.contact.orEmpty()}: ${r.text.orEmpty()}"
+        Intents.REMINDER -> describeRecord(RecordType.REMINDER, r.text.orEmpty(), r.time)
+        Intents.TASK -> describeRecord(RecordType.TASK, r.text.orEmpty(), null)
+        Intents.TRIP_LOG -> describeRecord(RecordType.TRIP_LOG, r.text.orEmpty(), null)
+        Intents.DND -> "מצב אל תפריע"
+        else -> describeRecord(RecordType.NOTE, r.text.orEmpty(), null)
+    }
+
+    private fun describeRecord(type: RecordType, text: String, time: String?): String = when (type) {
+        RecordType.REMINDER -> "תזכורת${formatTime(time)}: $text"
+        RecordType.TASK -> "לרשימה: $text"
+        RecordType.TRIP_LOG -> "ביומן הנסיעות: $text"
+        RecordType.NOTE -> "פתק: $text"
+    }
+
+    private fun formatTime(iso: String?): String {
+        if (iso.isNullOrBlank()) return ""
+        val t = try {
+            LocalDateTime.parse(iso)
+        } catch (e: Exception) {
+            return " ל$iso"
+        }
+        val hhmm = "%02d:%02d".format(t.hour, t.minute)
+        val today = now().toLocalDate()
+        return when (t.toLocalDate()) {
+            today -> " להיום ב-$hhmm"
+            today.plusDays(1) -> " למחר ב-$hhmm"
+            else -> " ל-${t.dayOfMonth}/${t.monthValue} ב-$hhmm"
+        }
+    }
+
+    private fun wordCount(s: String) = s.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+
+    private fun firstWords(s: String, n: Int) =
+        s.trim().split(Regex("\\s+")).take(n).joinToString(" ") + "..."
+
+    // ---------------------------------------------------------------- I/O with state reporting
+
+    private suspend fun session(block: suspend () -> Unit) {
+        try {
+            block()
+        } finally {
+            state.onStateChange(VoiceState.IDLE)
+        }
+    }
+
+    private suspend fun speak(text: String) {
+        state.onStateChange(VoiceState.SPEAKING)
+        log.log("🔊 speaking (${text.length} chars)")
+        transcript.line("🔊 $text")
+        lastSpoken = text
+        speaker.say(text)
+    }
+
+    private suspend fun listen(mode: ListenMode, timeoutMs: Long): String? {
+        state.onStateChange(VoiceState.LISTENING)
+        val heard = ears.listen(mode, timeoutMs)?.trim()?.takeIf { it.isNotEmpty() }
+        log.log(if (heard == null) "🎤 silence" else "🎤 heard (${heard.length} chars)")
+        transcript.line("🎤 ${heard ?: "(שקט)"}")
+        return heard
+    }
+
+    private suspend fun <T> think(block: suspend () -> T): T? {
+        state.onStateChange(VoiceState.THINKING)
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Type only: messages (e.g. kotlinx.serialization) can quote the proxy's reply (rule 1).
+            log.log("⚠️ AI: ${e::class.simpleName}")
+            null
+        }
+    }
+}
