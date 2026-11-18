@@ -1,7 +1,25 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// Backend address + shared secret come from local.properties (gitignored). See local.properties.example.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun localProp(name: String): String = (localProps.getProperty(name) ?: "").replace("\"", "\\\"")
+
+// Security rule 3 (CLAUDE.md): app <-> backend is HTTPS only. Blank = AI offline (allowed).
+val proxyUrl = localProp("safedrive.proxyUrl").also {
+    require(it.isBlank() || it.startsWith("https://")) {
+        "safedrive.proxyUrl must start with https:// (HTTPS only, see CLAUDE.md). Got: $it"
+    }
 }
 
 android {
@@ -15,6 +33,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "PROXY_URL", "\"$proxyUrl\"")
+        buildConfigField("String", "PROXY_SECRET", "\"${localProp("safedrive.proxySecret")}\"")
     }
 
     buildTypes {
@@ -32,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         // Mocks call android.util.Log; return defaults instead of throwing in JVM unit tests.
@@ -54,4 +76,12 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
+
+    // voice/ + brain/ (partner)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    debugImplementation(libs.androidx.lifecycle.runtime.compose) // voice debug screen only
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }

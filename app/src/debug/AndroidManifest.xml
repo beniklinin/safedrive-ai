@@ -1,12 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: test panel for proving RemoteInput replies before voice confirmation exists. -->
+<!-- Debug builds only: merged into the main manifest, never shipped in release. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
     <application>
+        <!-- Beni's test panel for proving RemoteInput replies before voice confirmation exists. -->
         <activity
             android:name=".system.DebugReplyActivity"
             android:exported="true"
             android:label="SafeDrive Debug"
             android:taskAffinity="com.safedrive.debugpanel">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Partner's voice/brain test screen: real voice + brain, fake incoming messages. -->
+        <activity
+            android:name=".voice.debug.VoiceDebugActivity"
+            android:exported="true"
+            android:label="SafeDrive Voice Debug"
+            android:taskAffinity="com.safedrive.voicedebug"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
