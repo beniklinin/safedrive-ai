@@ -55,7 +55,8 @@ object DriveModeController {
         _state.value = new
         s.saveState(new)
         if (new.on != old.on) {
-            Log.d(TAG, "driveMode on=${new.on} source=${new.source}")
+            // via = event type only (CarConnected, ManualOff, ...); never the device address.
+            Log.d(TAG, "driveMode on=${new.on} source=${new.source} via=${event::class.simpleName}")
             SafeDrive.brain.driveMode(new.on)
             if (new.on) DriveModeService.start(appContext, new.source) else DriveModeService.stop(appContext)
         }

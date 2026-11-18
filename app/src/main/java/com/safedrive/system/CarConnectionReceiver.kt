@@ -4,7 +4,10 @@ import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.content.IntentCompat
+
+private const val TAG = "SafeDriveDriveMode"
 
 /**
  * Bluetooth ACL connect/disconnect (exempt from implicit-broadcast limits, so it arrives while the
@@ -20,6 +23,10 @@ class CarConnectionReceiver : BroadcastReceiver() {
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> DriveEvent.CarDisconnected(device.address)
             else -> return
         }
+        // Diagnostic: event type and whether it is the chosen car only, never the address or name.
+        val chosen = DriveModeController.init(context).car()?.address
+        val connected = event is DriveEvent.CarConnected
+        Log.d(TAG, "bt ${if (connected) "connected" else "disconnected"} matchesCar=${device.address.equals(chosen, ignoreCase = true)}")
         DriveModeController.onEvent(context, event)
     }
 }
