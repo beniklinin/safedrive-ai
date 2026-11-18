@@ -15,6 +15,13 @@ val localProps = Properties().apply {
 
 fun localProp(name: String): String = (localProps.getProperty(name) ?: "").replace("\"", "\\\"")
 
+// Security rule 3 (CLAUDE.md): app <-> backend is HTTPS only. Blank = AI offline (allowed).
+val proxyUrl = localProp("safedrive.proxyUrl").also {
+    require(it.isBlank() || it.startsWith("https://")) {
+        "safedrive.proxyUrl must start with https:// (HTTPS only, see CLAUDE.md). Got: $it"
+    }
+}
+
 android {
     namespace = "com.safedrive"
     compileSdk = 35
@@ -27,7 +34,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "PROXY_URL", "\"${localProp("safedrive.proxyUrl")}\"")
+        buildConfigField("String", "PROXY_URL", "\"$proxyUrl\"")
         buildConfigField("String", "PROXY_SECRET", "\"${localProp("safedrive.proxySecret")}\"")
     }
 

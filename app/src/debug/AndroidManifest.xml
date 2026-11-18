@@ -2,7 +2,7 @@
 <!-- Debug builds only: merged into the main manifest, never shipped in release. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <application android:networkSecurityConfig="@xml/network_security_config">
+    <application>
         <!-- Beni's test panel for proving RemoteInput replies before voice confirmation exists. -->
         <activity
             android:name=".system.DebugReplyActivity"

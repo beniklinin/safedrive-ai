@@ -87,7 +87,7 @@ class ProxyAiClientTest {
         ProxyAiClient("", "s").intent("x")
     }
 
-    /** Optional full-stack check against a running backend: SAFEDRIVE_E2E_URL=http://localhost:8787/ai */
+    /** Optional full-stack check against a running backend: SAFEDRIVE_E2E_URL=https://<service>.up.railway.app/ai */
     @Test fun liveBackendIfConfigured() = runTest {
         val url = System.getenv("SAFEDRIVE_E2E_URL")
         assumeTrue("SAFEDRIVE_E2E_URL not set", !url.isNullOrBlank())
