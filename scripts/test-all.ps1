@@ -3,6 +3,14 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
+Push-Location backend
+npm ci --silent
+if ($LASTEXITCODE -eq 0) { npm run lint }
+if ($LASTEXITCODE -eq 0) { npm test }
+$backendExit = $LASTEXITCODE
+Pop-Location
+if ($backendExit -ne 0) { exit $backendExit }
+
 & .\gradlew.bat lint testDebugUnitTest assembleDebug --console=plain
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
