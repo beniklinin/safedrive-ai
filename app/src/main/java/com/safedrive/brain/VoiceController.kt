@@ -53,7 +53,7 @@ class VoiceController(
             if (!driving) return@launch
             if (job?.isActive == true) {
                 engine.enqueue(msg)
-                log.log("📥 נכנסה לתור: ${msg.sender}")
+                log.log("📥 queued ${msg.id}")
             } else {
                 job = scope.launch { engine.handleIncoming(msg) }
             }

@@ -28,6 +28,7 @@ class DialogEngine(
     private val log: DialogLog = DialogLog { },
     private val timeouts: Timeouts = Timeouts(),
     private val now: () -> LocalDateTime = LocalDateTime::now,
+    private val transcript: Transcript = Transcript { },
 ) {
     data class Timeouts(
         val commandMs: Long = 6_000,
@@ -376,7 +377,8 @@ class DialogEngine(
 
     private suspend fun speak(text: String) {
         state.onStateChange(VoiceState.SPEAKING)
-        log.log("🔊 $text")
+        log.log("🔊 speaking (${text.length} chars)")
+        transcript.line("🔊 $text")
         lastSpoken = text
         speaker.say(text)
     }
@@ -384,7 +386,8 @@ class DialogEngine(
     private suspend fun listen(mode: ListenMode, timeoutMs: Long): String? {
         state.onStateChange(VoiceState.LISTENING)
         val heard = ears.listen(mode, timeoutMs)?.trim()?.takeIf { it.isNotEmpty() }
-        log.log("🎤 ${heard ?: "(שקט)"}")
+        log.log(if (heard == null) "🎤 silence" else "🎤 heard (${heard.length} chars)")
+        transcript.line("🎤 ${heard ?: "(שקט)"}")
         return heard
     }
 

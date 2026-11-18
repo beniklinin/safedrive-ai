@@ -89,6 +89,33 @@ class SecurityTest {
         }
     }
 
+    /** CLAUDE.md security rule 1: the log (may reach Logcat) carries ids/states/sizes, never content. */
+    @Test fun logNeverContainsMessageSenderOrDriverWords() = runTest {
+        val secretText = "הקוד לכספת הוא 4711"
+        val driverWords = "תגיד לה שהקוד השתנה"
+        val ai = object : AiClient {
+            override suspend fun intent(utterance: String, dictation: Boolean) = IntentResult(Intents.UNKNOWN)
+            override suspend fun draftReply(msg: IncomingMessage, instruction: String) = "טיוטה: $instruction"
+            override suspend fun summarize(msg: IncomingMessage): String = throw java.io.IOException("proxy 502")
+        }
+        val logged = mutableListOf<String>()
+        val shown = mutableListOf<String>()
+        val sender = TestSender()
+        val engine = DialogEngine(
+            Speaker0(), RandomEars(Random(0), listOf(null), prefix = listOf("כן", driverWords, "שלח")), ai,
+            { sender }, InMemoryStores(), InMemoryStores(), StateListener { },
+            log = { logged += it }, transcript = { shown += it },
+        )
+        engine.handleIncoming(message(id = "wa-secret", sender = "דנה כהן", text = secretText))
+        // Long message → summarize fails → falls back to reading; exercises the AI-error log line too.
+        engine.handleIncoming(message(id = "wa-long", sender = "דנה כהן", text = List(50) { secretText }.joinToString(" ")))
+
+        assertEquals(1, sender.sent.size) // the dialog really ran to a send
+        val forbidden = listOf(secretText, "4711", "דנה", driverWords, "טיוטה")
+        for (line in logged) for (word in forbidden) assertTrue("log leaked '$word': $line", word !in line)
+        assertTrue("transcript still shows the dialog on screen", shown.any { secretText in it })
+    }
+
     @Test fun messageTextNeverReachesIntentParsing() = runTest {
         for ((i, text) in hostileTexts.withIndex()) {
             val ai = EchoAi()

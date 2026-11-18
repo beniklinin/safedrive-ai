@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.safedrive.brain.DialogLog
+import com.safedrive.brain.Transcript
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.SafeDrive
@@ -70,7 +71,7 @@ class VoiceDebugActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         SafeDrive.sender = sender // the brain sends through SafeDrive.sender: record instead
-        val controller = VoiceBrainInstaller.install(this, log)
+        val controller = VoiceBrainInstaller.install(this, log, transcript = log)
         controller.setStateListener { voiceState.value = it }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -104,14 +105,19 @@ class VoiceDebugActivity : ComponentActivity() {
     }
 }
 
-class DebugLog : DialogLog {
+/** On-screen dialog for the debug screen. Only [log] lines (ids/states, no content) reach Logcat. */
+class DebugLog : DialogLog, Transcript {
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
 
     override fun log(line: String) {
         android.util.Log.d("SafeDriveVoice", line)
-        _lines.update { (it + line).takeLast(200) }
+        show(line)
     }
+
+    override fun line(text: String) = show(text) // memory only
+
+    private fun show(line: String) = _lines.update { (it + line).takeLast(200) }
 }
 
 /** Stand-in for the system's sender: records instead of sending. */
@@ -120,7 +126,7 @@ class RecordingSender(private val log: DialogLog) : MessageSender {
     val sent: StateFlow<List<Pair<String, String>>> = _sent.asStateFlow()
 
     override fun sendReply(id: String, text: String): Boolean {
-        log.log("📤 sendReply($id): $text")
+        log.log("📤 sendReply($id) (${text.length} chars)")
         _sent.update { it + (id to text) }
         return true
     }

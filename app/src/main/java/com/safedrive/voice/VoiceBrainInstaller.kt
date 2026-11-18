@@ -8,6 +8,7 @@ import com.safedrive.brain.DialogLog
 import com.safedrive.brain.InMemoryStores
 import com.safedrive.brain.ProxyAiClient
 import com.safedrive.brain.StateRelay
+import com.safedrive.brain.Transcript
 import com.safedrive.brain.VoiceController
 import com.safedrive.contract.SafeDrive
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +32,11 @@ object VoiceBrainInstaller {
     private var installed: VoiceController? = null
 
     @Synchronized
-    fun install(context: Context, log: DialogLog = DialogLog { Log.d(TAG, it) }): VoiceController {
+    fun install(
+        context: Context,
+        log: DialogLog = DialogLog { Log.d(TAG, it) },
+        transcript: Transcript = Transcript { }, // production: not kept anywhere
+    ): VoiceController {
         installed?.let { return it }
 
         val app = context.applicationContext
@@ -41,7 +46,7 @@ object VoiceBrainInstaller {
         val ai = ProxyAiClient(BuildConfig.PROXY_URL, BuildConfig.PROXY_SECRET)
         val stores = InMemoryStores()
         val relay = StateRelay()
-        val engine = DialogEngine(tts, ears, ai, { SafeDrive.sender }, stores, stores, relay, log)
+        val engine = DialogEngine(tts, ears, ai, { SafeDrive.sender }, stores, stores, relay, log, transcript = transcript)
         // App-lifetime scope: the voice assistant lives as long as the process.
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = VoiceController(engine, tts, scope, log, relay)

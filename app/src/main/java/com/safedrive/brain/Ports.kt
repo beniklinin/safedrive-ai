@@ -32,8 +32,20 @@ interface NoteStore {
     fun save(record: Record)
 }
 
+/**
+ * Diagnostic log that may reach Logcat. Ids, states and sizes only: never message text, sender
+ * names or what the driver said (CLAUDE.md security rule 1).
+ */
 fun interface DialogLog {
     fun log(line: String)
+}
+
+/**
+ * The spoken dialog itself (what was read aloud and heard), for on-screen display only.
+ * Implementations keep it in memory: never Logcat, disk, crash reports or analytics.
+ */
+fun interface Transcript {
+    fun line(text: String)
 }
 
 /** Prototype storage. Room replaces this in the notes stage ("הרשומות שלי"). */

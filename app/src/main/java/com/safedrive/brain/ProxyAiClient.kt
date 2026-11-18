@@ -78,7 +78,7 @@ class ProxyAiClient(
 
             http.newCall(request).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw IOException("proxy ${resp.code}: ${text.take(200)}")
+                if (!resp.isSuccessful) throw IOException("proxy ${resp.code}") // no body: errors end up in the log
                 json.parseToJsonElement(text).jsonObject
             }
         }
