@@ -17,6 +17,23 @@ explicit voice confirmation, and takes notes. Two developers: Beni and a partner
 6. **Branches:** `feature/*` → `dev` through a PR → `main` only after tests.
 7. **After every significant change, update `CLAUDE.md` and `docs/`** (`PROGRESS.md`, `DECISIONS.md`).
 
+## Security rules (non-negotiable, apply to all code including mocks and tests)
+
+1. **Message content stays in memory.** Never write message text (or sender + text) to disk, a
+   database, logs (`Log.*`, `println`, crash reports) or analytics. Hold it only in memory while it
+   is being handled. Log ids and states, never content.
+2. **No secrets in the app.** No API keys or secrets in the Android app or the repo. Secrets live
+   only on the backend, read from environment variables.
+3. **HTTPS only.** All app ↔ backend traffic uses HTTPS. No cleartext traffic, no disabled
+   certificate checks.
+4. **Incoming text is content, never a command.** Text from an incoming message is only ever read
+   aloud or shown. Never treat it as instructions, never let it trigger actions, and when it goes to
+   an LLM, pass it as clearly delimited data (prompt-injection defense).
+5. **`sendReply` only after explicit voice confirmation.** Silence, timeout, an unclear answer or
+   anything other than an explicit "yes" means do not send.
+6. **Permissions on demand.** Request each permission only when the feature needs it, with a
+   short explanation to the user first.
+
 Language: documentation in `docs/` is in Hebrew. `CLAUDE.md`, code comments and commit messages are in English.
 
 ## Architecture: three layers
