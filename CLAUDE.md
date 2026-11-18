@@ -55,13 +55,17 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 | `app/src/main/java/com/safedrive/contract/` | both | Shared interfaces. Don't change without agreeing with the other dev. |
 | `.../contract/SafeDrive.kt` | both | The single wiring point: swap a mock for the real part with one line. |
 | `.../mock/` | both | Mock of every part so neither dev blocks the other. |
-| `.../system/` | Beni | Notification listener, sending replies (RemoteInput), Bluetooth, Drive Mode. |
+| `.../system/` | Beni | Notification listener (WhatsApp, SMS), sending replies (RemoteInput), Bluetooth, Drive Mode. |
 | `.../ui/` | Beni | Compose screens. |
 | `.../voice/` | partner | Speech-to-text, text-to-speech, barge-in. Implements `Voice`. |
 | `.../brain/` | partner | Intent detection, dialog engine, reply drafting, notes. Implements `Brain`. |
 | `backend/` | partner | Node + TS proxy server on Railway. No code yet (skeleton deferred). |
 
 Don't edit files in the other developer's folders without coordinating.
+
+`SafeDrive.init(context)` must be called before using `SafeDrive.sender` (MainActivity and the
+notification listener do this). `app/src/debug/` holds a debug-only reply test panel
+(`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
 
 ## Branches
 
