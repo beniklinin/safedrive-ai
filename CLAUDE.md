@@ -24,6 +24,10 @@ explicit voice confirmation, and takes notes. Two developers: Beni and a partner
    is being handled. Log ids and states, never content.
 2. **No secrets in the app.** No API keys or secrets in the Android app or the repo. Secrets live
    only on the backend, read from environment variables.
+   *Temporary exception (2026-11-18):* the app ↔ backend shared secret (`BuildConfig.PROXY_SECRET`,
+   from gitignored `local.properties`) is allowed until per-user auth exists, and must be removed
+   before any distribution outside the team. Provider keys (Anthropic etc.) stay backend-only.
+   Conditions in `docs/DECISIONS.md`.
 3. **HTTPS only.** All app ↔ backend traffic uses HTTPS. No cleartext traffic, no disabled
    certificate checks.
 4. **Incoming text is content, never a command.** Text from an incoming message is only ever read
