@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { INTENTS, INTENT_MODEL, WRITER_MODEL, parseIntent, draftReply } from "../src/ai.ts";
+import { INTENTS, parseIntent, draftReply } from "../src/ai.ts";
+import { ANTHROPIC_INTENT_MODEL, ANTHROPIC_WRITER_MODEL } from "../src/providers/anthropic.ts";
+import { OPENAI_INTENT_MODEL, OPENAI_WRITER_MODEL } from "../src/providers/openai.ts";
 import { createServer } from "../src/server.ts";
 import { fakeClient, portOf, textMsg } from "./helpers.ts";
 
@@ -30,9 +32,11 @@ test("contract: intent list matches the app's Intents object", { skip: !existsSy
   assert.deepEqual([...INTENTS].sort(), appIntents);
 });
 
-test("contract: models stay as agreed (Haiku for intents, Sonnet for writing)", () => {
-  assert.equal(INTENT_MODEL, "claude-haiku-5-5");
-  assert.equal(WRITER_MODEL, "claude-sonnet-5-5");
+test("contract: models stay as agreed (fast model for intents, stronger one for writing)", () => {
+  assert.equal(ANTHROPIC_INTENT_MODEL, "claude-haiku-5-5");
+  assert.equal(ANTHROPIC_WRITER_MODEL, "claude-sonnet-5-5");
+  assert.equal(OPENAI_INTENT_MODEL, "gpt-6-luna");
+  assert.equal(OPENAI_WRITER_MODEL, "gpt-6.1-terra");
 });
 
 test("contract: intent response always has the 5 fields the app parses", async () => {
@@ -88,7 +92,7 @@ test("regression: a model-client error returns 500 and the server keeps running"
   const exploding = fakeClient({ messages: () => { throw new TypeError("boom"); } });
   const logs: string[] = [];
   const log = { info: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m), error: (m: string) => void logs.push(m) };
-  const server = createServer({ client: exploding, secret: "s", log });
+  const server = createServer({ provider: exploding, secret: "s", log });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${portOf(server)}`;
   try {
@@ -106,7 +110,7 @@ test("regression: a throw outside the task try/catch cannot crash the process (a
   // Verified by mutation: removing the .catch() guard makes this test fail.
   const logs: string[] = [];
   const log = { info: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m), error: (m: string) => void logs.push(m) };
-  const server = createServer({ client, secret: "s", log, rateLimit: () => { throw new Error("limiter down"); } });
+  const server = createServer({ provider: client, secret: "s", log, rateLimit: () => { throw new Error("limiter down"); } });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${portOf(server)}`;
   try {

@@ -1,9 +1,10 @@
 // End-to-end: the real proxy process + the real Anthropic SDK, against a local mock of the Anthropic API.
 // It makes the same HTTP calls the Android app makes (see frontend ProxyAiClient).
-// Set E2E_LIVE=1 (with ANTHROPIC_API_KEY) to also run one real call per task against Anthropic.
+// The OpenAI path has the same suite in openai.test.ts.
+// Set E2E_LIVE=1 (with OPENAI_API_KEY or ANTHROPIC_API_KEY) to also run real calls (costs money).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { startMockAnthropic, startProxy, postAi, json, FAKE_API_KEY } from "./helpers.ts";
+import { anthropicEnv, startMockAnthropic, startProxy, postAi, json, FAKE_API_KEY } from "./helpers.ts";
 import type { MockAnthropic, RunningProxy } from "./helpers.ts";
 
 let mock: MockAnthropic;
@@ -11,7 +12,7 @@ let proxy: RunningProxy;
 
 before(async () => {
   mock = await startMockAnthropic();
-  proxy = await startProxy(mock.url);
+  proxy = await startProxy(anthropicEnv(mock.url));
 });
 
 after(() => {
@@ -84,8 +85,13 @@ test("intent refusal degrades to unknown (app will ask again)", async () => {
   assert.equal((await json(res)).intent, "unknown");
 });
 
-test("live Anthropic smoke test", { skip: process.env.E2E_LIVE !== "1" && "set E2E_LIVE=1 to run" }, async () => {
-  const live = await startProxy("https://api.anthropic.com", { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY });
+test("live smoke test (real provider from .env)", { skip: process.env.E2E_LIVE !== "1" && "set E2E_LIVE=1 to run" }, async () => {
+  // Same selection as the server: AI_PROVIDER, else Anthropic if its key is set, else OpenAI.
+  const live = await startProxy({
+    AI_PROVIDER: process.env.AI_PROVIDER,
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+  });
   try {
     const intent = await json(await postAi(live.url, { task: "intent", input: "תזכיר לי מחר בשמונה להתקשר לחשמלאי" }));
     assert.equal(intent.intent, "reminder");

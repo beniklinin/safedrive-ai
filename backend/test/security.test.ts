@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, createRateLimiter } from "../src/server.ts";
-import { fakeClient, portOf, textMsg, startMockAnthropic, startProxy, postAi, SECRET, FAKE_API_KEY } from "./helpers.ts";
+import { anthropicEnv, fakeClient, portOf, textMsg, startMockAnthropic, startProxy, postAi, SECRET, FAKE_API_KEY } from "./helpers.ts";
 
 // ---------------------------------------------------------------- in-process server with a log spy
 
@@ -24,7 +24,7 @@ const client = fakeClient({
 let server: http.Server;
 let base: string;
 before(async () => {
-  server = createServer({ client, secret: SECRET, log: spyLog, rateLimit: createRateLimiter({ limit: 5, windowMs: 60_000 }) });
+  server = createServer({ provider: client, secret: SECRET, log: spyLog, rateLimit: createRateLimiter({ limit: 5, windowMs: 60_000 }) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${portOf(server)}`;
 });
@@ -42,7 +42,7 @@ test("missing, empty, wrong and near-miss secrets are all rejected", async () =>
 });
 
 test("server refuses to authorize anyone when its secret is empty", async () => {
-  const open = createServer({ client, secret: "", log: spyLog });
+  const open = createServer({ provider: client, secret: "", log: spyLog });
   await new Promise<void>((r) => open.listen(0, "127.0.0.1", r));
   const res = await postAi(`http://127.0.0.1:${portOf(open)}`, { task: "intent", input: "x" }, "");
   open.close();
@@ -106,7 +106,7 @@ test("logs never contain message content or secrets (privacy, spec 7)", async ()
 
 test("real process: API key never appears in responses or logs", async () => {
   const mock = await startMockAnthropic();
-  const proxy = await startProxy(mock.url);
+  const proxy = await startProxy(anthropicEnv(mock.url));
   try {
     const responses: string[] = [];
     for (const input of ["hello", "FORCE_400", "FORCE_REFUSAL"]) {
@@ -163,7 +163,7 @@ test(".gitignore keeps local secrets out of git", () => {
 async function once(c: ReturnType<typeof fakeClient>, body: unknown) {
   const lines: string[] = [];
   const log = { info: (m: string) => void lines.push(m), warn: (m: string) => void lines.push(m), error: (m: string) => void lines.push(m) };
-  const s = createServer({ client: c, secret: SECRET, log });
+  const s = createServer({ provider: c, secret: SECRET, log });
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
   try {
     const res = await postAi(`http://127.0.0.1:${portOf(s)}`, body);

@@ -2,6 +2,23 @@
 
 החדש למעלה. התוכנית המלאה: שלבים ‎-1, 0, ב'–ו' וסיום.
 
+## 2026-11-18 – השותף: ספק AI לבחירה (`feature/ai-provider-choice`)
+
+**הסתיים**
+- ה-backend עובד עם OpenAI ‏(`OPENAI_API_KEY`) או עם Claude. ראו [[DECISIONS]].
+- בדיקות חדשות ב-`backend/test/openai.test.ts`:
+  - unit: מה נשלח ל-OpenAI, וטיפול בסירוב ובתשובה קטועה.
+  - e2e: תהליך שרת אמיתי מול API מדומה של OpenAI.
+  - security: המפתח ותוכן ההודעות לא מגיעים לתשובות ולא ללוג.
+  - בחירת ספק: השרת לא עולה בלי מפתח.
+- סה"כ 55 בדיקות עוברות, ו-2 מדולגות (live, ובדיקת החוזה מול Kotlin).
+
+**פתוח**
+- Railway:
+  - להגדיר Root Directory = `backend` ו-Branch.
+  - להכניס את `OPENAI_API_KEY` ואת `SAFEDRIVE_SHARED_SECRET`.
+  - דומיין.
+
 ## 2026-11-18 – השותף: שלד ה-Backend (`feature/server-setup`)
 
 **הסתיים**

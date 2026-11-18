@@ -3,17 +3,30 @@
 שרת מתווך ב-**Node.js + TypeScript**, רץ ב-**Railway**. מסתיר את מפתח ה-API, מגביל קצב בקשות, ומספק לאפליקציה:
 
 - `POST /ai` עם `{task, input, context}` והכותרת `x-safedrive-secret`
-  - `intent`: זיהוי כוונה (Claude Haiku 5.5, JSON מובנה)
-  - `draft`: ניסוח תשובה (Claude Sonnet 5.5)
-  - `summarize`: סיכום הודעה ארוכה (Claude Sonnet 5.5)
+  - `intent`: זיהוי כוונה (מודל מהיר, JSON מובנה)
+  - `draft`: ניסוח תשובה (מודל כותב)
+  - `summarize`: סיכום הודעה ארוכה (מודל כותב)
 - `GET /health`: בדיקת חיים ל-Railway
 
 השרת לא שומר נתונים ולא רושם תוכן הודעות ללוג. מפתחות לעולם לא נכנסים לריפו (`.env` נמצא ב-`.gitignore`).
 
+## ספק AI: ‏OpenAI או Claude
+
+| ספק | מפתח | כוונה (`intent`) | ניסוח וסיכום |
+| --- | --- | --- | --- |
+| OpenAI | `OPENAI_API_KEY` | `gpt-6-luna` | `gpt-6.1-terra` |
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` | `claude-sonnet-5-5` |
+
+- אם מוגדר רק מפתח אחד, משתמשים בו. אם מוגדרים שניהם, נבחר Anthropic, אלא אם `AI_PROVIDER=openai`.
+- בלי אף מפתח השרת לא עולה, ומודיע מה חסר.
+- אפשר להחליף את המודלים של OpenAI בלי לשנות קוד: `OPENAI_INTENT_MODEL` ו-`OPENAI_WRITER_MODEL`.
+- הפרומפטים, עטיפת הנתונים (הגנה מ-prompt injection) ובדיקת הפלט משותפים לשני הספקים (`src/ai.ts`). כל ספק נמצא בקובץ משלו ב-`src/providers/`.
+- ב-OpenAI נשלח `store: false`, כדי שתוכן ההודעות לא יישמר אצלם.
+
 ## הרצה
 
 ```bash
-cp .env.example .env   # למלא ANTHROPIC_API_KEY ו-SAFEDRIVE_SHARED_SECRET
+cp .env.example .env   # למלא OPENAI_API_KEY (או ANTHROPIC_API_KEY) ו-SAFEDRIVE_SHARED_SECRET
 npm install
 npm run dev            # http://localhost:8787
 ```
@@ -23,13 +36,14 @@ Node 22.18 ומעלה מריץ קבצי `.ts` ישירות, בלי שלב build.
 ## בדיקות
 
 ```bash
-npm run lint && npm run typecheck && npm test
+npm run lint && npm test
 ```
 
-`npm test` מריץ unit, ‏e2e (תהליך שרת אמיתי מול API מדומה של Anthropic), security ו-regression. לא צריך רשת או מפתח.
-`E2E_LIVE=1 npm run test:live` ו-`npm run eval` פונים ל-API האמיתי ועולים כסף.
+`npm test` מריץ בדיקת טיפוסים, unit, ‏e2e (תהליך שרת אמיתי מול APIs מדומים של OpenAI ושל Anthropic), ‏security ו-regression. לא צריך רשת או מפתח.
+`E2E_LIVE=1 npm run test:live` ו-`npm run eval` פונים ל-API האמיתי (לפי המפתח ב-`.env`) ועולים כסף.
 
 ## Railway
 
-Root directory: `backend/`. ‏`railway.json` מגדיר `npm start` ו-healthcheck על `/health`.
-משתני סביבה: `ANTHROPIC_API_KEY`, `SAFEDRIVE_SHARED_SECRET`.
+- Root directory: `backend`.
+- `railway.json` מגדיר `npm start` ו-healthcheck על `/health`.
+- משתני סביבה: `OPENAI_API_KEY` (או `ANTHROPIC_API_KEY`) ו-`SAFEDRIVE_SHARED_SECRET`.

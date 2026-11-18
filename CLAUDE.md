@@ -59,7 +59,7 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 | `.../ui/` | Beni | Compose screens. |
 | `.../voice/` | partner | Speech-to-text, text-to-speech, barge-in. Implements `Voice`. |
 | `.../brain/` | partner | Intent detection, dialog engine, reply drafting, notes. Implements `Brain`. |
-| `backend/` | partner | Node + TS proxy server on Railway: `POST /ai` (intent / draft / summarize via Claude), `GET /health`. Stateless, no Supabase yet. |
+| `backend/` | partner | Node + TS proxy server on Railway: `POST /ai` (intent / draft / summarize via OpenAI or Claude, chosen by env), `GET /health`. Stateless, no Supabase yet. |
 
 Don't edit files in the other developer's folders without coordinating.
 
@@ -86,7 +86,7 @@ notification listener do this). `app/src/debug/` holds a debug-only reply test p
 | Full regression | `scripts/test-all.ps1` (Windows) / `scripts/test-all.sh` (macOS/Linux) |
 
 The regression scripts exit 2 when no device/emulator is connected (UI tests skipped); that is not
-a pass for `dev` → `main`. Backend tests need no network or API key (a mock Anthropic API is
+a pass for `dev` → `main`. Backend tests need no network or API key (mock OpenAI and Anthropic APIs are
 used); `npm run test:live` and `npm run eval` call the real API and cost money, so ask first.
 
 CI (`.github/workflows/ci.yml`) runs Android lint + unit tests + debug build, backend lint + tests, and gitleaks, on every

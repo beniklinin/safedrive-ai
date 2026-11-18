@@ -20,7 +20,7 @@ const client = fakeClient({
 });
 
 const silent = { info() {}, warn() {}, error() {} };
-const server = createServer({ client, secret: SECRET, log: silent }).listen(0);
+const server = createServer({ provider: client, secret: SECRET, log: silent }).listen(0);
 const base = `http://127.0.0.1:${portOf(server)}`;
 after(() => server.close());
 
