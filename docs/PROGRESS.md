@@ -2,6 +2,22 @@
 
 החדש למעלה. התוכנית המלאה: שלבים ‎-1, 0, ב'–ו' וסיום.
 
+## 2026-11-18
+
+**הסתיים (הקמה רזה, ראו [[DECISIONS]])**
+- שלב ב': ‏`docs/` הוא vault, ‏`spec.md` עבר ל-[[SPEC]] (Backend ב-Railway, ו-Supabase כמסד נתונים בלבד), נוספו [[DECISIONS]] ו-[[README|דף בית]], ו-`server/` שונה ל-`backend/`.
+- Build מקומי: ‏JDK 17 (Temurin דרך scoop, כי ה-JBR של Android Studio הוא Java 25 ו-Gradle 8.9 לא רץ עליו). ‏AGP הוריד לבד את platform 35. ‏`local.properties` עם נתיב ה-SDK (בלי git).
+- בדיקות: ‏`MockBrainTest` (2 בדיקות unit עוברות), ‏`DriveScreenTest` (Compose UI, מתקמפל). ‏lint: אפס שגיאות, 23 אזהרות.
+- ‏CI: ‏`.github/workflows/ci.yml` עם Android (lint, ‏unit ו-build) ו-gitleaks.
+- רגרסיה: ‏`scripts/test-all.ps1` ו-`scripts/test-all.sh`.
+
+**פתוח**
+- **להריץ את `DriveScreenTest` (‏`./gradlew connectedAndroidTest`) על הטלפון של בני.** דילגנו על האמולטור כי אין במחשב מספיק זיכרון. חובה לפני מיזוג `dev` ← `main`.
+- צעד ידני: לפתוח את `docs/` כ-vault ב-Obsidian ולבדוק את הקישורים.
+- נדחה לאחרי 20.11: hook תיעוד, ‏pre-commit ושער אבטחה, שלד Backend ו-Skills ל-UI.
+
+**השלב הבא:** אב טיפוס התראות (`system/`) עד 20.11.
+
 ## 2026-11-13
 
 **הסתיים**

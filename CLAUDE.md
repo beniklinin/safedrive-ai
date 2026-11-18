@@ -3,8 +3,8 @@
 Hebrew voice assistant for drivers (Android MVP): reads incoming messages aloud, replies only after
 explicit voice confirmation, and takes notes. Two developers: Beni and a partner, both using Claude Code.
 
-> Setup in progress (branch `feature/setup`). Some paths below (`docs/`, `backend/`, hooks, CI,
-> test scripts) are created in later setup stages; this file is updated as each stage lands.
+> Lean setup (2026-11-17/18). Deferred until after the 20.11 notification prototype: docs-reminder
+> hook, local pre-commit + Claude security gate, backend skeleton, UI skills. See `docs/DECISIONS.md`.
 
 ## Working rules (non-negotiable)
 
@@ -42,7 +42,7 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 | `.../ui/` | Beni | Compose screens. |
 | `.../voice/` | partner | Speech-to-text, text-to-speech, barge-in. Implements `Voice`. |
 | `.../brain/` | partner | Intent detection, dialog engine, reply drafting, notes. Implements `Brain`. |
-| `backend/` | partner | Node + TS proxy server on Railway. |
+| `backend/` | partner | Node + TS proxy server on Railway. No code yet (skeleton deferred). |
 
 Don't edit files in the other developer's folders without coordinating.
 
@@ -61,11 +61,17 @@ Don't edit files in the other developer's folders without coordinating.
 | Android unit tests | `./gradlew testDebugUnitTest` |
 | Android lint + build | `./gradlew lint assembleDebug` |
 | Compose UI tests (emulator/device connected) | `./gradlew connectedAndroidTest` |
-| Backend | `cd backend && npm run lint && npm run typecheck && npm test` |
 | Full regression | `scripts/test-all.ps1` (Windows) / `scripts/test-all.sh` (macOS/Linux) |
 
-CI (GitHub Actions) runs Android lint/unit/build, backend lint/typecheck/test, and gitleaks on every
+The regression scripts exit 2 when no device/emulator is connected (UI tests skipped); that is not
+a pass for `dev` → `main`. Backend tests are added when the backend skeleton lands.
+
+CI (`.github/workflows/ci.yml`) runs Android lint + unit tests + debug build, and gitleaks, on every
 PR and push to `dev` and `main`.
+
+Local setup: JDK 17 is required (Gradle 8.9 can't run on Android Studio's bundled JBR 25). Set
+`JAVA_HOME` to a JDK 17 and create a gitignored `local.properties` with
+`sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk` (forward slashes).
 
 ## Where things live
 
