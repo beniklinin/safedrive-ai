@@ -113,7 +113,8 @@ test("regression: a throw outside the task try/catch cannot crash the process (a
     const res = await fetch(`${base}/ai`, { method: "POST", headers: { "x-safedrive-secret": "s" }, body: '{"task":"intent","input":"x"}' });
     assert.equal(res.status, 500);
     assert.equal((await fetch(`${base}/health`)).status, 200);
-    assert.ok(logs.some((l) => l.includes("[http] unhandled: limiter down")));
+    assert.ok(logs.some((l) => l === "[http] unhandled: Error"), logs.join("\n"));
+    assert.ok(!logs.some((l) => l.includes("limiter down"))); // type only, never the message
   } finally {
     server.close();
   }

@@ -42,11 +42,27 @@ function sameSecret(given: string | string[] | undefined, expected: string): boo
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 }
 
-/** Fixed-window limiter per client key (in memory: fine for a single Railway instance). */
-export function createRateLimiter({ limit = 60, windowMs = 60_000 }: { limit?: number; windowMs?: number } = {}): RateLimiter {
+/** Error type for logs. Never the message: it can quote content. */
+const errName = (err: unknown): string => (err instanceof Error ? err.name : typeof err);
+
+/**
+ * Fixed-window limiter per client key (in memory: fine for a single Railway instance).
+ * Expired windows are swept at most once per window, so memory stays bounded by the
+ * number of clients active in the last window.
+ */
+export function createRateLimiter({
+  limit = 60,
+  windowMs = 60_000,
+  now: clock = Date.now,
+}: { limit?: number; windowMs?: number; now?: () => number } = {}): RateLimiter & { readonly size: number } {
   const hits = new Map<string, { start: number; count: number }>();
-  return (key) => {
-    const now = Date.now();
+  let lastSweep = clock();
+  const allow = (key: string): boolean => {
+    const now = clock();
+    if (now - lastSweep >= windowMs) {
+      for (const [k, e] of hits) if (now - e.start >= windowMs) hits.delete(k);
+      lastSweep = now;
+    }
     const entry = hits.get(key);
     if (!entry || now - entry.start >= windowMs) {
       hits.set(key, { start: now, count: 1 });
@@ -55,6 +71,7 @@ export function createRateLimiter({ limit = 60, windowMs = 60_000 }: { limit?: n
     entry.count += 1;
     return entry.count <= limit;
   };
+  return Object.defineProperty(allow, "size", { get: () => hits.size }) as RateLimiter & { readonly size: number };
 }
 
 /**
@@ -93,7 +110,7 @@ export function createServer({ client, secret, rateLimit = createRateLimiter(), 
   // node:http ignores the handler's promise: catch here so one bad request can never crash the process.
   return http.createServer((req, res) => {
     handle(req, res).catch((err: unknown) => {
-      log.error(`[http] unhandled: ${err instanceof Error ? err.message : String(err)}`);
+      log.error(`[http] unhandled: ${errName(err)}`);
       if (!res.headersSent) send(res, 500, { error: "internal" });
       else res.destroy();
     });
@@ -138,7 +155,8 @@ export function createServer({ client, secret, rateLimit = createRateLimiter(), 
         log.error(`[ai] ${task} upstream ${err.status} ${ms}ms`);
         return send(res, 502, { error: "upstream", status: typeof err.status === "number" ? err.status : null });
       }
-      log.error(`[ai] ${task} failed ${ms}ms: ${err instanceof Error ? err.message : String(err)}`);
+      // Name only: error messages can quote model output or input (security rule 1).
+      log.error(`[ai] ${task} failed ${ms}ms: ${errName(err)}`);
       return send(res, 500, { error: "internal" });
     }
   }

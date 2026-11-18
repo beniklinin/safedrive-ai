@@ -108,11 +108,14 @@ const SUMMARY_SYSTEM = `You summarize an incoming chat message for a driver who 
 
 // ---------------------------------------------------------------- helpers
 
-/** Neutralise anything that could close our XML-ish wrapper tags. */
-const asData = (s: unknown): string => {
+/**
+ * Neutralise anything that could close our XML-ish wrapper tags or a quoted attribute
+ * (sender names are chosen by the sender, e.g. WhatsApp names for unknown numbers).
+ */
+export const asData = (s: unknown): string => {
   // Untrusted JSON: only primitives become text (an object would otherwise print as "[object Object]").
   const text = typeof s === "string" ? s : typeof s === "number" || typeof s === "boolean" ? String(s) : "";
-  return text.replaceAll("<", "‹").replaceAll(">", "›");
+  return text.replaceAll("<", "‹").replaceAll(">", "›").replaceAll('"', "”");
 };
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -162,9 +165,16 @@ export async function parseIntent(client: ModelClient, input: string, context: U
   });
 
   // Haiku has no server-side refusal fallback: treat a refusal as "not understood".
-  if (message.stop_reason === "refusal") return { ...UNKNOWN };
+  // A max_tokens stop means cut-off JSON: same answer, and never parse it (a SyntaxError
+  // message would quote the output, which echoes the driver's words).
+  if (message.stop_reason === "refusal" || message.stop_reason === "max_tokens") return { ...UNKNOWN };
 
-  const parsed = JSON.parse(textOf(message)) as Partial<IntentResult> & { intent?: string };
+  let parsed: Partial<IntentResult> & { intent?: string };
+  try {
+    parsed = JSON.parse(textOf(message)) as typeof parsed;
+  } catch {
+    return { ...UNKNOWN };
+  }
   return {
     intent: (INTENTS as readonly string[]).includes(parsed.intent ?? "") ? (parsed.intent as Intent) : "unknown",
     contact: parsed.contact ?? null,
