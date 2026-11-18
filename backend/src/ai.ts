@@ -1,8 +1,6 @@
-// The three AI tasks the app needs. Each takes an Anthropic client so tests can pass a fake.
-import Anthropic from "@anthropic-ai/sdk";
-
-export const INTENT_MODEL = "claude-haiku-5-5"; // fast + cheap: every command goes here
-export const WRITER_MODEL = "claude-sonnet-5-5"; // reply drafting and summaries
+// The three AI tasks the app needs, on top of a provider (Claude or OpenAI, see providers/).
+// Prompts, data wrapping (prompt-injection defense) and output validation live here and are
+// shared by every provider, so the security rules hold whichever model answers.
 
 export const INTENTS = [
   "read_messages", "reply", "new_message", "note", "reminder", "task", "trip_log", "dnd", "unknown",
@@ -47,14 +45,41 @@ export interface SummaryContext {
 /** Context arrives as untrusted JSON; every field is validated where it is used. */
 export type UntrustedContext = Record<string, unknown>;
 
-/** The parts of the SDK client we use: lets tests pass a small fake. */
-export type ModelClient = Pick<Anthropic, "messages" | "beta">;
+
+export type JsonSchema = Record<string, unknown>;
+
+/** One model vendor. Implementations: providers/anthropic.ts, providers/openai.ts. */
+export interface AiProvider {
+  readonly name: "anthropic" | "openai";
+  readonly models: { readonly intent: string; readonly writer: string };
+  /**
+   * Fast model, structured output: JSON text matching [schema], or null when the model refused
+   * or the output was cut off (partial output is never parsed: a parse error would quote it).
+   */
+  json(system: string, user: string, schema: JsonSchema): Promise<string | null>;
+  /** Writer model, plain text. Throws [RefusalError] when the model declines. */
+  text(system: string, user: string): Promise<string>;
+}
+
+/** The vendor API answered with an error or could not be reached. Mapped to HTTP 502. */
+export class UpstreamError extends Error {
+  override readonly name = "UpstreamError";
+  readonly status: number | null;
+  constructor(status: number | null) {
+    super(`upstream ${status ?? "unreachable"}`);
+    this.status = status;
+  }
+}
+
+export class RefusalError extends Error {
+  override readonly name = "RefusalError";
+}
 
 // ---------------------------------------------------------------- prompts
 
 const nullableString = { anyOf: [{ type: "string" }, { type: "null" }] };
 
-const INTENT_SCHEMA = {
+export const INTENT_SCHEMA: JsonSchema = {
   type: "object",
   properties: {
     intent: { type: "string", enum: [...INTENTS] },
@@ -131,98 +156,66 @@ function weekdayOf(isoLocal: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 }
 
-function textOf(message: { content: ReadonlyArray<{ type: string }> }): string {
-  return message.content
-    .map((b) => (b.type === "text" && "text" in b && typeof b.text === "string" ? b.text : ""))
-    .join("")
-    .trim();
-}
-
-export class RefusalError extends Error {}
-
 const UNKNOWN: IntentResult = { intent: "unknown", contact: null, text: null, time: null, confidence: 0 };
 
 // ---------------------------------------------------------------- tasks
 
-export async function parseIntent(client: ModelClient, input: string, context: UntrustedContext = {}): Promise<IntentResult> {
+export async function parseIntent(provider: AiProvider, input: string, context: UntrustedContext = {}): Promise<IntentResult> {
   const now = str(context.now)?.slice(0, 16) || jerusalemNow();
   const mode: IntentContext["mode"] = context.mode === "dictation" ? "dictation" : "command";
 
-  const message = await client.messages.create({
-    model: INTENT_MODEL,
-    max_tokens: 2048,
-    output_config: {
-      effort: "low",
-      format: { type: "json_schema", schema: INTENT_SCHEMA },
-    },
-    system: INTENT_SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `current local time: ${now} (${weekdayOf(now)}, Israel)\nmode=${mode}\n<utterance>${asData(input)}</utterance>`,
-      },
-    ],
-  });
+  const raw = await provider.json(
+    INTENT_SYSTEM,
+    `current local time: ${now} (${weekdayOf(now)}, Israel)\nmode=${mode}\n<utterance>${asData(input)}</utterance>`,
+    INTENT_SCHEMA,
+  );
+  // Refused or cut off: "not understood" (the app asks again).
+  if (raw === null) return { ...UNKNOWN };
 
-  // Haiku has no server-side refusal fallback: treat a refusal as "not understood".
-  // A max_tokens stop means cut-off JSON: same answer, and never parse it (a SyntaxError
-  // message would quote the output, which echoes the driver's words).
-  if (message.stop_reason === "refusal" || message.stop_reason === "max_tokens") return { ...UNKNOWN };
-
-  let parsed: Partial<IntentResult> & { intent?: string };
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(textOf(message)) as typeof parsed;
+    parsed = JSON.parse(raw);
   } catch {
-    return { ...UNKNOWN };
+    return { ...UNKNOWN }; // never surface the SyntaxError: its message quotes the output
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { ...UNKNOWN };
+  const p = parsed as Record<string, unknown>;
   return {
-    intent: (INTENTS as readonly string[]).includes(parsed.intent ?? "") ? (parsed.intent as Intent) : "unknown",
-    contact: parsed.contact ?? null,
-    text: parsed.text ?? null,
-    time: parsed.time ?? null,
-    confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0,
+    intent: typeof p.intent === "string" && (INTENTS as readonly string[]).includes(p.intent) ? (p.intent as Intent) : "unknown",
+    contact: str(p.contact) ?? null,
+    text: str(p.text) ?? null,
+    time: str(p.time) ?? null,
+    confidence: typeof p.confidence === "number" ? p.confidence : 0,
   };
 }
 
-async function writer(client: ModelClient, system: string, userContent: string): Promise<string> {
-  const message = await client.beta.messages.create({
-    model: WRITER_MODEL,
-    max_tokens: 1024,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default", // a safety refusal is retried server-side on a fallback model
-    output_config: { effort: "low" }, // short replies; keep latency inside the 2.5 s budget
-    system,
-    messages: [{ role: "user", content: userContent }],
-  });
-  if (message.stop_reason === "refusal") throw new RefusalError("model declined");
-  const text = textOf(message);
+async function writer(provider: AiProvider, system: string, userContent: string): Promise<string> {
+  const text = (await provider.text(system, userContent)).trim();
   if (!text) throw new Error("empty model response");
   return text;
 }
 
-export async function draftReply(client: ModelClient, input: string, context: UntrustedContext = {}): Promise<TextResult> {
+export async function draftReply(provider: AiProvider, input: string, context: UntrustedContext = {}): Promise<TextResult> {
   const gender: DraftContext["driverGender"] = context.driverGender === "female" ? "female" : "male";
   const content =
     `<incoming_message sender="${asData(context.sender)}" app="${asData(context.app)}" group="${Boolean(context.isGroup)}">\n` +
     `${asData(input)}\n</incoming_message>\n` +
     `<driver_gender>${gender}</driver_gender>\n` +
     `<driver_instruction>${asData(context.instruction)}</driver_instruction>`;
-  return { text: await writer(client, DRAFT_SYSTEM, content) };
+  return { text: await writer(provider, DRAFT_SYSTEM, content) };
 }
 
-export async function summarize(client: ModelClient, input: string, context: UntrustedContext = {}): Promise<TextResult> {
+export async function summarize(provider: AiProvider, input: string, context: UntrustedContext = {}): Promise<TextResult> {
   const content =
     `<incoming_message sender="${asData(context.sender)}" group="${Boolean(context.isGroup)}">\n` +
     `${asData(input)}\n</incoming_message>`;
-  return { text: await writer(client, SUMMARY_SYSTEM, content) };
+  return { text: await writer(provider, SUMMARY_SYSTEM, content) };
 }
 
 export type Task = "intent" | "draft" | "summarize";
 
-export const TASKS: Record<Task, (client: ModelClient, input: string, context: UntrustedContext) => Promise<IntentResult | TextResult>> = {
+export const TASKS: Record<Task, (provider: AiProvider, input: string, context: UntrustedContext) => Promise<IntentResult | TextResult>> = {
   intent: parseIntent,
   draft: draftReply,
   summarize,
 };
-
-export { Anthropic };

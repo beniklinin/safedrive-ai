@@ -1,6 +1,6 @@
 // Intent accuracy against the running proxy (local or Railway). Spec target: >= 90%.
 // Usage: npm run eval   (reads SAFEDRIVE_PROXY_URL + SAFEDRIVE_SHARED_SECRET from .env)
-// Cost: one claude-haiku-5-5 call per line (~30 calls), well under a cent.
+// Cost: one call to the intent model per line (~30 calls), well under a cent.
 import { readFileSync } from "node:fs";
 import type { IntentResult } from "../src/ai.ts";
 

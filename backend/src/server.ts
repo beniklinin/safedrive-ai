@@ -5,8 +5,9 @@ import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { Anthropic, RefusalError, TASKS } from "./ai.ts";
-import type { ModelClient, Task, UntrustedContext } from "./ai.ts";
+import { RefusalError, TASKS, UpstreamError } from "./ai.ts";
+import type { AiProvider, Task, UntrustedContext } from "./ai.ts";
+import { ConfigError, providerFromEnv } from "./providers/index.ts";
 
 const MAX_INPUT_CHARS = 4000;
 const MAX_BODY_BYTES = 32 * 1024;
@@ -20,7 +21,7 @@ export interface Logger {
 }
 
 export interface ServerOptions {
-  client: ModelClient;
+  provider: AiProvider;
   secret: string;
   rateLimit?: RateLimiter;
   log?: Logger;
@@ -106,7 +107,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 const isTask = (t: unknown): t is Task => typeof t === "string" && Object.hasOwn(TASKS, t);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-export function createServer({ client, secret, rateLimit = createRateLimiter(), log = console }: ServerOptions): http.Server {
+export function createServer({ provider, secret, rateLimit = createRateLimiter(), log = console }: ServerOptions): http.Server {
   // node:http ignores the handler's promise: catch here so one bad request can never crash the process.
   return http.createServer((req, res) => {
     handle(req, res).catch((err: unknown) => {
@@ -141,7 +142,7 @@ export function createServer({ client, secret, rateLimit = createRateLimiter(), 
 
     const started = Date.now();
     try {
-      const result = await TASKS[task](client, input, ctx);
+      const result = await TASKS[task](provider, input, ctx);
       const ms = Date.now() - started;
       log.info(`[ai] ${task} ok ${ms}ms`); // no content in logs: messages are private
       return send(res, 200, { ...result, ms });
@@ -151,9 +152,9 @@ export function createServer({ client, secret, rateLimit = createRateLimiter(), 
         log.warn(`[ai] ${task} refused ${ms}ms`);
         return send(res, 422, { error: "refused" });
       }
-      if (err instanceof Anthropic.APIError) {
-        log.error(`[ai] ${task} upstream ${err.status} ${ms}ms`);
-        return send(res, 502, { error: "upstream", status: typeof err.status === "number" ? err.status : null });
+      if (err instanceof UpstreamError) {
+        log.error(`[ai] ${task} upstream ${err.status ?? "unreachable"} ${ms}ms`);
+        return send(res, 502, { error: "upstream", status: err.status });
       }
       // Name only: error messages can quote model output or input (security rule 1).
       log.error(`[ai] ${task} failed ${ms}ms: ${errName(err)}`);
@@ -169,11 +170,18 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error("SAFEDRIVE_SHARED_SECRET is not set");
     process.exit(1);
   }
-  const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+  let provider: AiProvider;
+  try {
+    provider = providerFromEnv(process.env); // OPENAI_API_KEY or ANTHROPIC_API_KEY (+ optional AI_PROVIDER)
+  } catch (err) {
+    console.error(err instanceof ConfigError ? err.message : "could not create the AI provider");
+    process.exit(1);
+  }
   const port = Number(process.env.PORT ?? 8787);
-  const server = createServer({ client, secret });
+  const server = createServer({ provider, secret });
   server.listen(port, () => {
     const addr = server.address();
-    console.log(`safedrive proxy on :${typeof addr === "object" && addr ? addr.port : port}`);
+    const { intent, writer } = provider.models;
+    console.log(`safedrive proxy on :${typeof addr === "object" && addr ? addr.port : port} (${provider.name}: ${intent} / ${writer})`);
   });
 }
