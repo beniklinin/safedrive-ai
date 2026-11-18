@@ -19,7 +19,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Calls our proxy (server/, deployed on Railway): POST {url} with {task, input, context}.
+ * Calls our proxy (backend/, deployed on Railway): POST {url} with {task, input, context}.
  * No API key in the app: only the proxy URL and a shared secret.
  */
 class ProxyAiClient(

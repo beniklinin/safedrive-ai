@@ -52,4 +52,18 @@ class LocalCommandsTest {
         assertNull(LocalCommands.match(""))
         assertNull(LocalCommands.match(null))
     }
+
+    // Review (PR #2): the send confirmation accepts only exact approval phrases.
+    @Test fun confirmationNeedsAnExactApproval() {
+        listOf("כן רגע", "כן אבל", "שלח רגע", "כן לא").forEach {
+            assertNull(it, LocalCommands.matchConfirmation(it))
+        }
+        listOf("שלח", "תשלח!", "כן שלח", "שלח בבקשה").forEach {
+            assertEquals(it, Command.Send, LocalCommands.matchConfirmation(it))
+        }
+        assertEquals(Command.Yes, LocalCommands.matchConfirmation("כן"))
+        assertEquals(Command.No, LocalCommands.matchConfirmation("לא לשלוח")) // refusals stay lenient
+        assertEquals(Command.Change("בעוד שעה"), LocalCommands.matchConfirmation("תשנה לבעוד שעה"))
+        assertNull(LocalCommands.matchConfirmation(null))
+    }
 }

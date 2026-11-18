@@ -34,6 +34,7 @@ object LocalCommands {
         )
         add(
             Command.Send, "שלח", "תשלח", "שלחי", "תשלחי", "לשלוח", "כן שלח", "כן תשלח",
+            "כן שלחי", "כן תשלחי", "שלח בבקשה", "תשלח בבקשה", "שלחי בבקשה",
             "שלח את זה", "תשלח את זה", "send",
         )
         add(Command.No, "לא", "לא תודה", "לא עכשיו", "עזוב", "עזבי", "אל תקריא", "לא צריך", "no")
@@ -51,6 +52,17 @@ object LocalCommands {
 
     // Longest first. Prefixes ending in "ל" also match when STT glues it to the next word ("תשנה לבעוד שעה").
     private val changePrefixes = listOf("תשנה את זה ל", "תשנה ל", "תשני ל", "שנה ל", "במקום זה")
+
+    /**
+     * Stricter [match] for the send confirmation (security rule 5): approval counts only as an
+     * exact phrase from the table, so "כן רגע" or "כן אבל" are unclear, not a send. Refusals and
+     * changes keep the lenient rules, since they never send.
+     */
+    fun matchConfirmation(raw: String?): Command? {
+        val cmd = match(raw) ?: return null
+        if (cmd != Command.Yes && cmd != Command.Send) return cmd
+        return phrases[normalize(raw!!)]?.takeIf { it == cmd }
+    }
 
     /** Returns null when the utterance is not a known short command (free text → LLM / dialog). */
     fun match(raw: String?): Command? {

@@ -22,4 +22,4 @@ VoiceBrainInstaller.install(this)
 
 ## מסך בדיקה (debug בלבד)
 
-`app/src/debug/.../voice/debug/VoiceDebugActivity.kt`: אייקון נפרד "SafeDrive Voice Debug" בגרסת debug בלבד. הוא מחבר קול ומוח אמיתיים, ושולח 4 הודעות מזויפות (אמא, הודעה ארוכה, קבוצה, ניסיון הזרקה). "שליחה" נרשמת ולא נשלחת.
+`app/src/debug/.../voice/debug/VoiceDebugActivity.kt`: אייקון נפרד "SafeDrive Voice Debug" בגרסת debug בלבד. הוא מחבר קול ומוח אמיתיים, ושולח 4 הודעות מזויפות (אמא, הודעה ארוכה, קבוצה, ניסיון הזרקה). "שליחה" נרשמת ולא נשלחת. המסך בונה עותק פרטי (`VoiceBrainInstaller.build`) ולא נוגע ב-`SafeDrive`, כך שפאנל התשובות של בני וההתראות האמיתיות לא מושפעים, והכול משוחרר ב-`onDestroy`.

@@ -104,6 +104,13 @@ class DialogEngineTest {
         assertEquals(listOf("wa-1" to "draft:בעוד שעה"), r.sent)
     }
 
+    @Test fun hesitantYesAtConfirmIsUnclearNotASend() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "כן רגע", null)
+        r.engine.handleIncoming(mom)
+        assertTrue(r.sent.isEmpty())
+        assertEquals(1, r.stores.drafts.size) // silence after "לא הבנתי" → draft
+    }
+
     @Test fun threeMisunderstandingsAtConfirmSaveDraftWithoutSending() = runTest {
         val r = Rig("כן", "בעוד חצי שעה", "בננה", "תפוח", "אגס")
         r.engine.handleIncoming(mom)

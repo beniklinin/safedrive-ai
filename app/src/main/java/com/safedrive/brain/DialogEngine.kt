@@ -212,7 +212,7 @@ class DialogEngine(
                 speak("לא שמעתי אישור. שמרתי כטיוטה ולא שלחתי.")
                 return
             }
-            when (val cmd = LocalCommands.match(answer)) {
+            when (val cmd = LocalCommands.matchConfirmation(answer)) {
                 Command.Send, Command.Yes -> {
                     // The only send in the app. false = the system part could not send (e.g. no RemoteInput).
                     if (sender().sendReply(msg.id, draft)) {
@@ -398,7 +398,8 @@ class DialogEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log.log("⚠️ AI: ${e.message}")
+            // Type only: messages (e.g. kotlinx.serialization) can quote the proxy's reply (rule 1).
+            log.log("⚠️ AI: ${e::class.simpleName}")
             null
         }
     }

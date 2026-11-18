@@ -42,9 +42,9 @@ import com.safedrive.brain.DialogLog
 import com.safedrive.brain.Transcript
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.MessageSender
-import com.safedrive.contract.SafeDrive
 import com.safedrive.contract.SourceApp
 import com.safedrive.contract.VoiceState
+import com.safedrive.voice.VoiceBrain
 import com.safedrive.voice.VoiceBrainInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +61,7 @@ class VoiceDebugActivity : ComponentActivity() {
     private val log = DebugLog()
     private val voiceState = MutableStateFlow(VoiceState.IDLE)
     private val sender = RecordingSender(log)
+    private var voiceBrain: VoiceBrain? = null
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) log.log("⚠️ אין הרשאת מיקרופון: אי אפשר להקשיב")
@@ -70,8 +71,11 @@ class VoiceDebugActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        SafeDrive.sender = sender // the brain sends through SafeDrive.sender: record instead
-        val controller = VoiceBrainInstaller.install(this, log, transcript = log)
+        // Private copy: SafeDrive.sender/brain/voice stay untouched, so Beni's reply panel and real
+        // notifications are unaffected while this screen is open.
+        val wired = VoiceBrainInstaller.build(this, { sender }, log, transcript = log)
+        voiceBrain = wired
+        val controller = wired.controller
         controller.setStateListener { voiceState.value = it }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -100,7 +104,8 @@ class VoiceDebugActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        SafeDrive.voice.setStateListener(null)
+        voiceBrain?.close()
+        voiceBrain = null
         super.onDestroy()
     }
 }

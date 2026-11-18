@@ -74,7 +74,7 @@ class SecurityTest {
             // …so if something was sent, the answer right after the last read-back must be approving.
             if (sender.sent.isNotEmpty()) {
                 val last = ears.heard.last()
-                assertTrue("seed $seed sent after '$last'", LocalCommands.match(last) in setOf(Command.Yes, Command.Send))
+                assertTrue("seed $seed sent after '$last'", LocalCommands.matchConfirmation(last) in setOf(Command.Yes, Command.Send))
             }
         }
     }
@@ -96,7 +96,7 @@ class SecurityTest {
         val ai = object : AiClient {
             override suspend fun intent(utterance: String, dictation: Boolean) = IntentResult(Intents.UNKNOWN)
             override suspend fun draftReply(msg: IncomingMessage, instruction: String) = "טיוטה: $instruction"
-            override suspend fun summarize(msg: IncomingMessage): String = throw java.io.IOException("proxy 502")
+            override suspend fun summarize(msg: IncomingMessage): String = throw java.io.IOException("parse error near: $secretText") // like a serialization error quoting the reply
         }
         val logged = mutableListOf<String>()
         val shown = mutableListOf<String>()
