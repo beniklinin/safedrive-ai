@@ -21,7 +21,7 @@
 - בלי אף מפתח השרת לא עולה, ומודיע מה חסר.
 - אפשר להחליף את המודלים של OpenAI בלי לשנות קוד: `OPENAI_INTENT_MODEL` ו-`OPENAI_WRITER_MODEL`.
 - הפרומפטים, עטיפת הנתונים (הגנה מ-prompt injection) ובדיקת הפלט משותפים לשני הספקים (`src/ai.ts`). כל ספק נמצא בקובץ משלו ב-`src/providers/`.
-- ב-OpenAI נשלח `store: false`, כדי שתוכן ההודעות לא יישמר אצלם.
+- ב-OpenAI נשלח `store: false`: התשובות לא נשמרות כ-application state. לוגים לניטור שימוש לרעה נשמרים אצל OpenAI עד 30 יום בכל זאת (חוץ מבחשבון ZDR). ראו [[DECISIONS]].
 
 ## הרצה
 

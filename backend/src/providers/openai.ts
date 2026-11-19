@@ -65,7 +65,9 @@ export function createOpenAIProvider(client: OpenAIClient = new OpenAI(), models
           max_output_tokens: 2048, // includes reasoning tokens
           reasoning: { effort: "low" },
           text: { format: { type: "json_schema", name: "intent", schema, strict: true } },
-          store: false, // nothing about the driver is kept on OpenAI's side for later retrieval
+          // No application-state storage (default would keep responses 30+ days). Abuse-monitoring
+          // logs (up to 30 days) still apply unless the account has Zero Data Retention.
+          store: false,
         }),
       );
       const { text, refused } = read(response);
