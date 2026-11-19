@@ -59,13 +59,16 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 | `app/src/main/java/com/safedrive/contract/` | both | Shared interfaces. Don't change without agreeing with the other dev. |
 | `.../contract/SafeDrive.kt` | both | The single wiring point: swap a mock for the real part with one line. |
 | `.../mock/` | both | Mock of every part so neither dev blocks the other. |
-| `.../system/` | Beni | Notification listener (WhatsApp, SMS), sending replies (RemoteInput), Bluetooth, Drive Mode. |
+| `.../system/` | Beni | Notification listener (WhatsApp, SMS), sending replies (RemoteInput), Drive Mode (Bluetooth car detection, foreground service). |
 | `.../ui/` | Beni | Compose screens. |
 | `.../voice/` | partner | Speech-to-text, text-to-speech, barge-in. Implements `Voice`. |
 | `.../brain/` | partner | Intent detection, dialog engine, reply drafting, notes. Implements `Brain`. |
 | `backend/` | partner | Node + TS proxy server on Railway: `POST /ai` (intent / draft / summarize via OpenAI or Claude, chosen by env), `GET /health`. Stateless, no Supabase yet. |
 
 Don't edit files in the other developer's folders without coordinating.
+
+Drive Mode state lives only in `system/DriveModeController` (the brain hears about it via
+`Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
 
 `SafeDrive.init(context)` must be called before using `SafeDrive.sender` (MainActivity and the
 notification listener do this). `app/src/debug/` holds a debug-only reply test panel
