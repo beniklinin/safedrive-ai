@@ -11,14 +11,14 @@
 
 ## חיבור לאפליקציה
 
-החלקים האמיתיים צריכים `Context`, ולכן מחברים אותם בשורה אחת, למשל ב-`MainActivity.onCreate()`:
+`SafeDrive.init(context)` מחבר אותם (מ-`MainActivity` או מה-notification listener, מה שעולה קודם):
 
-```kotlin
-VoiceBrainInstaller.install(this)
-```
+1. `VoiceBrainInstaller.install(app)`: הקול והמוח האמיתיים נכנסים ל-`SafeDrive.brain` ול-`SafeDrive.voice`.
+2. `brain.driveMode(CarStore(app).state().on)`: מסנכרן את המוח עם מצב הנהיגה השמור.
 
-עד שמישהו קורא לזה, `SafeDrive` ממשיך עם `MockBrain` / `MockVoice`. המוח תמיד שולח דרך `SafeDrive.sender` הנוכחי.
-דורש הרשאת `RECORD_AUDIO` (באשף ההרשאות). בלעדיה, כל הקשבה נחשבת לשתיקה.
+המוח מתחיל במצב "לא נוהג" ומקריא הודעות רק אחרי ש-Drive Mode מדווח שנוהגים. כך הוא לא ידבר ברכב חונה גם אם דיווח הלך בטעות לדמה. המוח תמיד שולח דרך `SafeDrive.sender` הנוכחי.
+
+הרשאת `RECORD_AUDIO`: ‏`MainActivity` מבקש אותה עם הסבר קצר, בפעם הראשונה שצריך (כשמצב הנהיגה דלוק, או בלחיצה הראשונה על העיגול). בלי ההרשאה, כל הקשבה נחשבת לשתיקה ושום דבר לא נשלח. הבקשה תעבור לאשף ההרשאות של בני.
 
 ## מסך בדיקה (debug בלבד)
 

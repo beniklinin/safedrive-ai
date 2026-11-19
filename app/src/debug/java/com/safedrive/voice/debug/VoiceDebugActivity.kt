@@ -77,6 +77,7 @@ class VoiceDebugActivity : ComponentActivity() {
         voiceBrain = wired
         val controller = wired.controller
         controller.setStateListener { voiceState.value = it }
+        controller.driveMode(true) // the brain starts "not driving"; this bench starts with the switch on
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askMic.launch(Manifest.permission.RECORD_AUDIO)
