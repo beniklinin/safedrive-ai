@@ -216,6 +216,29 @@ class DialogEngineTest {
         assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
     }
 
+    // Issue #18: B arrives while A is offered, the driver is silent at A → "תקריא" reads A, then B.
+    @Test fun queuedMessagesAreReadInArrivalOrder() = runTest {
+        val a = message(id = "wa-a", sender = "אמא", text = "הודעה ראשונה", timestamp = 1_000)
+        val b = message(id = "wa-b", sender = "דני", text = "הודעה שנייה", timestamp = 2_000)
+        val speaker = FakeSpeaker()
+        lateinit var engine: DialogEngine
+        val ears = object : Ears {
+            var calls = 0
+            override suspend fun listen(mode: ListenMode, timeoutMs: Long): String? = when (calls++) {
+                0 -> { engine.enqueue(b); null } // B lands during A's offer; silence at A
+                1 -> "תקריא"
+                else -> null
+            }
+        }
+        engine = DialogEngine(speaker, ears, FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { })
+        engine.handleIncoming(a)
+        engine.handleUserTurn()
+        val first = speaker.said.indexOfFirst { it.contains("הודעה ראשונה") }
+        val second = speaker.said.indexOfFirst { it.contains("הודעה שנייה") }
+        assertTrue("A read: ${speaker.said}", first >= 0)
+        assertTrue("A ($first) before B ($second): ${speaker.said}", second > first)
+    }
+
     // ------------------------------------------------------------ user turns, notes, failures
 
     @Test fun dictatedReminderIsConfirmedAndSaved() = runTest {

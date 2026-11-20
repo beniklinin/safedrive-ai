@@ -20,4 +20,5 @@ fun message(
     text: String = "מתי אתה מגיע?",
     app: SourceApp = SourceApp.WHATSAPP,
     isGroup: Boolean = false,
-) = IncomingMessage(id = id, sender = sender, text = text, app = app, isGroup = isGroup, timestamp = 0L)
+    timestamp: Long = 0L,
+) = IncomingMessage(id = id, sender = sender, text = text, app = app, isGroup = isGroup, timestamp = timestamp)
