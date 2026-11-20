@@ -32,7 +32,10 @@ class VoiceController(
     private val relay: StateRelay,
 ) : Brain, Voice {
 
-    private var driving = true // until the system's Bluetooth / Drive Mode logic calls driveMode()
+    // Not driving until Drive Mode says so: SafeDrive.init syncs this from the saved Drive Mode state
+    // right after install, and DriveModeController calls driveMode() on every change. Starting at
+    // true would read messages aloud in a parked car if the sync were ever missed.
+    private var driving = false
     private var job: Job? = null
 
     override fun setStateListener(listener: StateListener?) {

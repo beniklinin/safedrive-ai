@@ -33,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
     private var hasNotificationAccess by mutableStateOf(true)
 
     /** Which explanation / picker is showing. Permissions are asked only from these flows (security rule 6). */
-    private enum class Dialog { NONE, BT_EXPLAIN, BT_DENIED, CAR_PICKER, NOTIF_EXPLAIN }
+    private enum class Dialog { NONE, BT_EXPLAIN, BT_DENIED, CAR_PICKER, NOTIF_EXPLAIN, MIC_EXPLAIN }
     private var dialog by mutableStateOf(Dialog.NONE)
     private var pairedDevices by mutableStateOf(emptyList<Car>())
 
@@ -66,6 +67,31 @@ class MainActivity : ComponentActivity() {
         afterNotificationStep()
     }
 
+    // Microphone (partner, voice): explained and asked the first time it is needed, i.e. when Drive
+    // Mode is on or on the first tap on the talk circle. At most once per screen visit, so a refusal
+    // is not nagged. Without it the voice treats every listen as silence (nothing is sent).
+    // TODO(Beni): move into the permissions wizard when it exists.
+    private var micAsked = false
+    private var afterMicStep: () -> Unit = {}
+
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        afterMicStep()
+        afterMicStep = {}
+    }
+
+    private fun hasMic() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** Explains and asks for RECORD_AUDIO if it is missing and not yet asked this visit, then runs [then]. */
+    private fun withMicStep(then: () -> Unit) {
+        if (hasMic() || micAsked) {
+            then()
+            return
+        }
+        afterMicStep = then
+        dialog = Dialog.MIC_EXPLAIN
+    }
+
     // BLUETOOTH_CONNECT / POST_NOTIFICATIONS are only launched on Android 12+ / 13+ (see
     // BluetoothAccess.hasPermission and withNotificationStep), so the inlined constants are safe.
     @SuppressLint("InlinedApi")
@@ -76,6 +102,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val drive by DriveModeController.state.collectAsState()
             val car by DriveModeController.car.collectAsState()
+            // Drive Mode on (manual, car, or restored) → the voice will need the microphone. Waits
+            // until no other explanation is showing, so it never replaces one.
+            LaunchedEffect(drive.on, dialog) {
+                if (drive.on && dialog == Dialog.NONE && !hasMic() && !micAsked) withMicStep {}
+            }
             Column(Modifier.fillMaxSize().background(Color(0xFF121212))) {
                 if (!hasNotificationAccess) {
                     NotificationAccessBanner { NotificationAccess.openSettings(this@MainActivity) }
@@ -91,7 +122,7 @@ class MainActivity : ComponentActivity() {
                         if (BluetoothAccess.hasPermission(this@MainActivity)) showCarPicker() else dialog = Dialog.BT_EXPLAIN
                     },
                 )
-                Box(Modifier.weight(1f)) { DriveScreen() }
+                Box(Modifier.weight(1f)) { DriveScreen(onTalk = { withMicStep { SafeDrive.voice.startListening() } }) }
             }
 
             when (dialog) {
@@ -129,6 +160,21 @@ class MainActivity : ComponentActivity() {
                         dialog = Dialog.NONE
                         store.notificationPermissionAsked = true
                         afterNotificationStep()
+                    },
+                )
+                Dialog.MIC_EXPLAIN -> PermissionExplainDialog(
+                    text = "כדי לשמוע אותך (\"כן\", \"שלח\", הכתבה), SafeDrive צריכה גישה למיקרופון. היא מקשיבה רק אחרי צפצוף, כשהיא שואלת אותך או כשלחצת על העיגול. הקול לא נשמר.",
+                    confirm = "המשך",
+                    onConfirm = {
+                        dialog = Dialog.NONE
+                        micAsked = true
+                        askMic.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onDismiss = {
+                        dialog = Dialog.NONE
+                        micAsked = true
+                        afterMicStep()
+                        afterMicStep = {}
                     },
                 )
             }
@@ -182,9 +228,12 @@ fun NotificationAccessBanner(onGrant: () -> Unit) {
     }
 }
 
-/** טיוטה ראשונה של מסך הנהיגה: עיגול שמשנה צבע לפי onStateChange, לחיצה בכל מקום = התחל להקשיב. */
+/**
+ * טיוטה ראשונה של מסך הנהיגה: עיגול שמשנה צבע לפי onStateChange, לחיצה בכל מקום = התחל להקשיב.
+ * [onTalk] lets MainActivity ask for the microphone before the first listen.
+ */
 @Composable
-fun DriveScreen() {
+fun DriveScreen(onTalk: () -> Unit = { SafeDrive.voice.startListening() }) {
     var state by remember { mutableStateOf(VoiceState.IDLE) }
 
     DisposableEffect(Unit) {
@@ -203,7 +252,7 @@ fun DriveScreen() {
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF121212))
-            .clickable { SafeDrive.voice.startListening() },
+            .clickable { onTalk() },
         contentAlignment = Alignment.Center,
     ) {
         Box(

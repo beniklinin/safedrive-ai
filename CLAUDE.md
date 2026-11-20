@@ -71,7 +71,11 @@ Drive Mode state lives only in `system/DriveModeController` (the brain hears abo
 `Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
 
 `SafeDrive.init(context)` must be called before using `SafeDrive.sender` (MainActivity and the
-notification listener do this). `app/src/debug/` holds a debug-only reply test panel
+notification listener do this). It installs the real sender and the real voice + brain
+(`VoiceBrainInstaller.install`), then syncs the brain from the saved Drive Mode state. The brain
+starts "not driving", so it never talks in a parked car if a `driveMode` call went to the mock.
+`MainActivity` asks for `RECORD_AUDIO` (with an explanation) when Drive Mode is on or on the first
+talk tap; this moves to the permissions wizard later. `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
 
 ## Branches
