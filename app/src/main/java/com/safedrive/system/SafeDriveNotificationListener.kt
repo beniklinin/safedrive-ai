@@ -55,6 +55,7 @@ class SafeDriveNotificationListener : NotificationListenerService() {
     private fun toRaw(sbn: StatusBarNotification): RawNotification {
         val n = sbn.notification
         val isSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        val isOngoing = n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         val last = style?.messages?.lastOrNull()
         return if (style != null && last != null) {
@@ -67,6 +68,7 @@ class SafeDriveNotificationListener : NotificationListenerService() {
                 lastSender = last.person?.name?.toString(),
                 lastText = last.text?.toString(),
                 lastTimestamp = last.timestamp,
+                isOngoing = isOngoing,
             )
         } else {
             val extras = n.extras
@@ -79,6 +81,7 @@ class SafeDriveNotificationListener : NotificationListenerService() {
                 lastSender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
                 lastText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                 lastTimestamp = if (n.`when` > 0) n.`when` else sbn.postTime,
+                isOngoing = isOngoing,
             )
         }
     }

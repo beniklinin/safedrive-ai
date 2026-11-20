@@ -13,6 +13,8 @@ data class RawNotification(
     val lastSender: String?,
     val lastText: String?,
     val lastTimestamp: Long,
+    /** Ongoing or foreground-service notification: app status (e.g. WhatsApp sending/syncing), never a message. */
+    val isOngoing: Boolean = false,
 )
 
 /** A new incoming message accepted by the parser. Held in memory only. */
@@ -39,6 +41,7 @@ class NotificationParser(private val maxTrackedKeys: Int = 200) {
     fun parse(raw: RawNotification): ParsedMessage? {
         val app = sourceApp(raw.packageName) ?: return null
         if (raw.isGroupSummary) return null
+        if (raw.isOngoing) return null // before the dedupe map, so it can't hide a later real message
         val sender = raw.lastSender?.takeIf { it.isNotBlank() } ?: return null
         val text = raw.lastText?.takeIf { it.isNotBlank() } ?: return null
 
