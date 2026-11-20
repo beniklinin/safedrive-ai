@@ -31,9 +31,10 @@ class DialogEngine(
     private val transcript: Transcript = Transcript { },
 ) {
     data class Timeouts(
+        // Time allowed to START speaking. Once speech begins, ListenMode.maxMs caps the listen.
         val commandMs: Long = 6_000,
-        val confirmMs: Long = 8_000,     // spec 2.6: no answer within 8 s → draft, not sent
-        val dictationMs: Long = 180_000, // spec 2.7: max 3 minutes per note
+        val confirmMs: Long = 8_000,        // spec 2.6: no answer within 8 s → draft, not sent
+        val dictationStartMs: Long = 8_000, // the note itself may then run up to 3 min (spec 2.7)
     )
 
     companion object {
@@ -78,14 +79,21 @@ class DialogEngine(
     // ---------------------------------------------------------------- user-initiated
 
     private suspend fun handleUtterance(first: String) {
-        when (LocalCommands.match(first)) {
+        // Exact phrases only here: with no question pending, "תקריא הודעות" must reach the intent
+        // model, not be taken as Yes by its first word (Beni's e2e test, issue #14).
+        when (LocalCommands.matchIdle(first)) {
             Command.Dictate -> return dictate()
             Command.Stop, Command.Cancel, Command.No, Command.Skip -> return
             Command.Repeat -> {
                 lastSpoken?.let { speak(it) }
                 return
             }
-            Command.Yes, Command.Send, is Command.Change -> {
+            Command.Yes -> {
+                if (LocalCommands.isReadRequest(first)) return dispatch(IntentResult(Intents.READ_MESSAGES, confidence = 1.0))
+                speak("אין כרגע משהו לאשר.")
+                return
+            }
+            Command.Send, is Command.Change -> {
                 speak("אין כרגע משהו לאשר.")
                 return
             }
@@ -189,7 +197,7 @@ class DialogEngine(
         val instruction = when (val cmd = LocalCommands.match(answer)) {
             Command.Yes -> {
                 speak("מה לענות?")
-                listen(ListenMode.DICTATION, timeouts.dictationMs) ?: return true
+                listen(ListenMode.DICTATION, timeouts.dictationStartMs) ?: return true
             }
             Command.Stop -> return false
             is Command.Change -> cmd.instruction
@@ -260,7 +268,7 @@ class DialogEngine(
 
     private suspend fun dictate() {
         speak("מקשיב.")
-        val raw = listen(ListenMode.DICTATION, timeouts.dictationMs)
+        val raw = listen(ListenMode.DICTATION, timeouts.dictationStartMs)
             ?.removeSuffix(".")?.trim()?.removeSuffix("סיימתי")?.trim()
             ?.takeIf { it.isNotEmpty() }
         if (raw == null) {
