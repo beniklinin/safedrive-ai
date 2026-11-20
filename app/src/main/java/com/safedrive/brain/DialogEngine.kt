@@ -166,7 +166,9 @@ class DialogEngine(
             speak("אין הודעות חדשות.")
             return
         }
-        val batch = pending.toList()
+        // Arrival order: a message that was offered and left unread is re-queued AFTER messages that
+        // arrived during its offer (issue #18), so the deque order alone is not chronological.
+        val batch = pending.toList().sortedBy { it.timestamp }
         pending.clear()
         val senders = batch.map { it.sender }.distinct().joinToString(", ")
         speak(if (batch.size == 1) "יש הודעה אחת מ$senders." else "יש ${batch.size} הודעות, מ: $senders.")

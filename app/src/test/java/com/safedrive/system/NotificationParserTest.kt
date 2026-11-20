@@ -2,6 +2,7 @@ package com.safedrive.system
 
 import com.safedrive.contract.SourceApp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -71,6 +72,32 @@ class NotificationParserTest {
         val parser = NotificationParser()
         assertNull(parser.parse(raw(key = "k1", ts = 1000, ongoing = true)))
         assertNotNull(parser.parse(raw(key = "k1", ts = 1000)))
+    }
+
+    @Test
+    fun echoOfOwnReplyIsDropped() {
+        val recent = RecentReplies(now = { 0L })
+        recent.record("k1", "on my way")
+        assertNull(NotificationParser(recent = recent).parse(raw(key = "k1", sender = "Dana", text = "on my way", ts = 2000)))
+    }
+
+    @Test
+    fun echoDoesNotBlockNextRealMessage() {
+        val recent = RecentReplies(now = { 0L })
+        recent.record("k1", "on my way")
+        val parser = NotificationParser(recent = recent)
+        assertNull(parser.parse(raw(key = "k1", text = "on my way", ts = 2000)))
+        assertNotNull(parser.parse(raw(key = "k1", text = "great, see you", ts = 2000)))
+    }
+
+    @Test
+    fun ownMessageIsRecognisedByUserKeyOrName() {
+        assertTrue(NotificationParser.isSelf("me", "Beni", "me", "Beni"))
+        assertTrue(NotificationParser.isSelf("me", "Beni", "me", "You")) // key wins even when the names differ
+        assertTrue(NotificationParser.isSelf(null, "You", null, "You"))
+        assertFalse(NotificationParser.isSelf("dana", "Dana", "me", "You"))
+        assertFalse(NotificationParser.isSelf(null, null, null, null))
+        assertFalse(NotificationParser.isSelf(null, " ", null, " "))
     }
 
     @Test

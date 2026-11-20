@@ -23,6 +23,7 @@ private const val TAG = "SafeDriveReply"
 class NotificationReplySender(
     private val context: Context,
     private val registry: ReplyRegistry<ReplyTarget> = replyRegistry,
+    private val recent: RecentReplies = recentReplies,
 ) : MessageSender {
     override fun sendReply(id: String, text: String): Boolean {
         val entry = registry.get(id)
@@ -36,7 +37,9 @@ class NotificationReplySender(
         RemoteInput.addResultsToIntent(target.remoteInputs, fillIn, results)
         return try {
             target.intent.send(context, 0, fillIn)
-            registry.remove(id)
+            recent.record(entry.notificationKey, text) // so the re-posted chat with our reply isn't a new message
+            // Keep the reply action: it stays valid while the notification exists, so the driver can
+            // also answer an older message of the same chat. removeByKey drops it when the notification goes.
             Log.d(TAG, "sendReply: id=$id app=${entry.app} sent")
             true
         } catch (e: PendingIntent.CanceledException) {

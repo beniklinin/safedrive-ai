@@ -65,7 +65,10 @@ class SafeDriveNotificationListener : NotificationListenerService() {
                 isGroupSummary = isSummary,
                 conversationTitle = style.conversationTitle?.toString(),
                 isGroupConversation = style.isGroupConversation,
-                lastSender = last.person?.name?.toString(),
+                // null = the device owner sent it (our own reply); the parser drops those.
+                lastSender = last.person?.takeUnless { p ->
+                    NotificationParser.isSelf(p.key, p.name?.toString(), style.user.key, style.user.name?.toString())
+                }?.name?.toString(),
                 lastText = last.text?.toString(),
                 lastTimestamp = last.timestamp,
                 isOngoing = isOngoing,
