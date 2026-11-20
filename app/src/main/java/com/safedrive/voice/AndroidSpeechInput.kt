@@ -7,6 +7,7 @@ import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -44,8 +45,10 @@ class AndroidSpeechInput(
         focus.acquire()
         try {
             tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) // "recording started" cue (spec 2.7)
-            delay(180) // don't let the recognizer hear its own beep
-            recognizeOnce(mode, timeoutMs)
+            delay(300) // let the beep (and any TTS tail) fade before the recognizer opens the mic
+            // A blank result inside the start window (recognizer fired on the beep / TTS tail and
+            // timed out before the driver began) restarts the recognizer instead of ending the listen.
+            listenUntilSpeech(timeoutMs, SystemClock::elapsedRealtime) { remaining -> recognizeOnce(mode, remaining) }
         } finally {
             focus.release()
         }
