@@ -38,7 +38,8 @@ class NotificationReplySender(
         return try {
             target.intent.send(context, 0, fillIn)
             recent.record(entry.notificationKey, text) // so the re-posted chat with our reply isn't a new message
-            registry.remove(id)
+            // Keep the reply action: it stays valid while the notification exists, so the driver can
+            // also answer an older message of the same chat. removeByKey drops it when the notification goes.
             Log.d(TAG, "sendReply: id=$id app=${entry.app} sent")
             true
         } catch (e: PendingIntent.CanceledException) {

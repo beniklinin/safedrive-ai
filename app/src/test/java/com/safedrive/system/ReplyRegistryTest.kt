@@ -68,7 +68,7 @@ class ReplyRegistryTest {
     }
 
     @Test
-    fun removeAfterSendDropsTheConversation() {
+    fun removeDropsTheConversation() {
         val old = put("k1")
         val new = put("k1")
         registry.remove(old)

@@ -52,7 +52,7 @@ class ReplyRegistry<T>(
         return entries[ref.notificationKey]
     }
 
-    /** After a send: drops the conversation's reply action and all its ids. */
+    /** When the reply action is no longer valid: drops the conversation's reply action and all its ids. */
     @Synchronized
     fun remove(id: String) {
         val key = ids[id]?.notificationKey ?: return
