@@ -18,6 +18,7 @@ import com.safedrive.system.Car
 import com.safedrive.system.CarStore
 import com.safedrive.system.DriveEvent
 import com.safedrive.system.DriveModeController
+import com.safedrive.system.DriveModeService
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,8 @@ class MainActivity : ComponentActivity() {
     private var micAsked = false
     private var afterMicStep: () -> Unit = {}
 
-    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) DriveModeService.refresh(this) // Drive Mode on → keep the microphone with the screen off
         afterMicStep()
         afterMicStep = {}
     }
@@ -185,6 +187,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Re-check after the user returns from system settings.
         hasNotificationAccess = NotificationAccess.isGranted(this)
+        // In front now: if Drive Mode was started in the background (car, restart), add the microphone type.
+        DriveModeService.refresh(this)
     }
 
     private fun showCarPicker() {

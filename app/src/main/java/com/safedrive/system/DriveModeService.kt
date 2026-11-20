@@ -1,5 +1,7 @@
 package com.safedrive.system
 
+import android.Manifest
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -19,9 +22,11 @@ import com.safedrive.ui.MainActivity
 private const val TAG = "SafeDriveDriveMode"
 
 /**
- * Keeps Drive Mode alive with an ongoing notification. Holds no message content.
- * Type: connectedDevice when the car started it, specialUse when switched on manually
- * (docs/DECISIONS.md; specialUse is replaced by microphone in the voice stage).
+ * Keeps Drive Mode alive with an ongoing notification. Holds no message content and no audio.
+ * Types (see [fgsTypes] and docs/DECISIONS.md): connectedDevice when the car started it, plus
+ * microphone so the voice can listen with the screen off. Android 14+ only allows the microphone
+ * type while the app is in front and RECORD_AUDIO is granted, so after a background start (car,
+ * sticky restart) it runs without it until [refresh] is called from the app in front.
  */
 class DriveModeService : Service() {
 
@@ -44,25 +49,34 @@ class DriveModeService : Service() {
             ?.let { runCatching { DriveSource.valueOf(it) }.getOrNull() }
             ?: state.source
 
-        try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), serviceType(source))
-        } catch (e: Exception) {
-            // e.g. ForegroundServiceStartNotAllowedException on a background restart.
-            Log.w(TAG, "startForeground failed: ${e::class.simpleName}")
+        val wantMic = micAllowed()
+        if (!startAsForeground(source, wantMic) && !(wantMic && startAsForeground(source, mic = false))) {
             DriveModeController.onEvent(this, DriveEvent.ManualOff)
             return START_NOT_STICKY
         }
         return START_STICKY
     }
 
-    private fun serviceType(source: DriveSource): Int = when {
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> 0
-        source == DriveSource.CAR -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        else -> 0 // before Android 14 the manifest types apply
+    /** Returns false if the system refused (e.g. microphone type not allowed right now). */
+    private fun startAsForeground(source: DriveSource, mic: Boolean): Boolean = try {
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(mic), fgsTypes(Build.VERSION.SDK_INT, source, mic))
+        Log.d(TAG, "foreground source=$source mic=$mic")
+        true
+    } catch (e: Exception) {
+        // SecurityException for the microphone type, ForegroundServiceStartNotAllowedException on a background restart.
+        Log.w(TAG, "startForeground mic=$mic failed: ${e::class.simpleName}")
+        false
     }
 
-    private fun buildNotification(): Notification {
+    /** Microphone type only with RECORD_AUDIO granted and the app in front. Never asks (rule 6). */
+    private fun micAllowed(): Boolean {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    private fun buildNotification(mic: Boolean): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "מצב נהיגה", NotificationManager.IMPORTANCE_LOW).apply {
@@ -79,6 +93,7 @@ class DriveModeService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_directions)
             .setContentTitle("מצב נהיגה פעיל")
+            .apply { if (!mic) setContentText("הקש כדי להפעיל הקשבה") } // opens MainActivity → refresh()
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -99,6 +114,28 @@ class DriveModeService : Service() {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 Log.w(TAG, "start failed: ${e::class.simpleName}")
+            }
+        }
+
+        /** From the app in front: restarts the foreground with the microphone type if Drive Mode is on. */
+        fun refresh(context: Context) {
+            val state = DriveModeController.state.value
+            if (state.on) start(context, state.source)
+        }
+
+        /**
+         * Foreground service types for this start. CAR → connectedDevice; MANUAL → specialUse
+         * (Android 14+). With [mic] (Android 11+) the microphone type is added, and for MANUAL it
+         * replaces specialUse. 0 before Android 10 (types didn't exist).
+         */
+        internal fun fgsTypes(sdk: Int, source: DriveSource, mic: Boolean): Int {
+            if (sdk < Build.VERSION_CODES.Q) return 0
+            val micType = if (mic && sdk >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            return when {
+                source == DriveSource.CAR -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or micType
+                micType != 0 -> micType
+                sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                else -> 0 // before Android 14 the manifest types apply
             }
         }
 

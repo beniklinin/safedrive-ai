@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Install-time only: lets DriveModeService keep the microphone with the screen off. RECORD_AUDIO itself is asked in MainActivity. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- voice/ + brain/: speech recognition and the AI backend. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -47,11 +49,12 @@
             </intent-filter>
         </service>
 
-        <!-- connectedDevice when the car starts Drive Mode, specialUse for the manual switch. -->
+        <!-- connectedDevice when the car starts Drive Mode, specialUse for the manual switch, plus
+             microphone when it was started with the app in front and RECORD_AUDIO granted. -->
         <service
             android:name=".system.DriveModeService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|specialUse">
+            android:foregroundServiceType="connectedDevice|specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Drive Mode switched on manually: keeps the hands-free driving assistant active while the user drives." />
