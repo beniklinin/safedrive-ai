@@ -39,10 +39,49 @@ class ReplyRegistryTest {
 
     @Test
     fun newerMessageReplacesOlderInSameConversation() {
+        val old = registry.put("k1", "Dana", SourceApp.WHATSAPP, false, "target-old")
+        val new = registry.put("k1", "Dana", SourceApp.WHATSAPP, false, "target-new")
+        // The older message's id still works and uses the conversation's current reply action
+        // (phone test 2026-11-20: replying to a queued message failed with "unknown or expired").
+        assertEquals("target-new", registry.get(old)?.target)
+        assertEquals("target-new", registry.get(new)?.target)
+        assertEquals(1, registry.active().size)
+    }
+
+    @Test
+    fun oldIdExpiresByItsOwnTime() {
+        val old = put("k1")
+        now = 5 * 60 * 1000L
+        val new = put("k1")
+        now = 10 * 60 * 1000L + 1
+        assertNull(registry.get(old))
+        assertNotNull(registry.get(new))
+    }
+
+    @Test
+    fun removeByKeyDropsAliases() {
         val old = put("k1")
         val new = put("k1")
+        registry.removeByKey("k1")
         assertNull(registry.get(old))
-        assertEquals("target-k1", registry.get(new)?.target)
-        assertEquals(1, registry.active().size)
+        assertNull(registry.get(new))
+    }
+
+    @Test
+    fun removeDropsTheConversation() {
+        val old = put("k1")
+        val new = put("k1")
+        registry.remove(old)
+        assertNull(registry.get(new))
+    }
+
+    @Test
+    fun otherConversationIsNotAffected() {
+        val a = put("a")
+        val b = put("b")
+        assertEquals("target-a", registry.get(a)?.target)
+        assertEquals("target-b", registry.get(b)?.target)
+        registry.removeByKey("a")
+        assertEquals("target-b", registry.get(b)?.target)
     }
 }
