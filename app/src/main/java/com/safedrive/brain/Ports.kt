@@ -2,10 +2,14 @@ package com.safedrive.brain
 
 import com.safedrive.contract.IncomingMessage
 
-/** How long a pause ends the utterance. Spec 2.3: ~1.5 s for commands, ~2.5 s for dictation. */
-enum class ListenMode(val endSilenceMs: Long) {
-    COMMAND(1_500),
-    DICTATION(2_500),
+/**
+ * [endSilenceMs]: how long a pause ends the utterance (spec 2.3: ~1.5 s commands, ~2.5 s dictation).
+ * [maxMs]: hard cap for one listen once the driver has started speaking (15 s for an answer or
+ * command; spec 2.7: up to 3 minutes per dictated note).
+ */
+enum class ListenMode(val endSilenceMs: Long, val maxMs: Long) {
+    COMMAND(1_500, 15_000),
+    DICTATION(2_500, 180_000),
 }
 
 /** Text-to-speech. say() suspends until the utterance finished (or was stopped). */
@@ -14,7 +18,11 @@ interface Speaker {
     fun stop()
 }
 
-/** Speech-to-text. Returns null on silence / no speech / timeout. */
+/**
+ * Speech-to-text. [timeoutMs] is how long to wait for the driver to START speaking; once speech
+ * has begun, the recognizer may finish up to [ListenMode.maxMs]. Returns null on silence / no
+ * speech / timeout (silence never approves anything).
+ */
 interface Ears {
     suspend fun listen(mode: ListenMode, timeoutMs: Long): String?
 }

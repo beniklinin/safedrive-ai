@@ -4,7 +4,7 @@
 | קובץ | מה הוא עושה |
 | --- | --- |
 | `SafeDriveNotificationListener` | מקבל התראות וואטסאפ ו-SMS ומעביר הודעות חדשות ל-`SafeDrive.brain.onMessage` |
-| `NotificationParser` | לוגיקה טהורה: איזו התראה היא הודעה חדשה (בלי סיכום, בלי הודעה של המשתמש, בלי כפילויות) |
+| `NotificationParser` | לוגיקה טהורה: איזו התראה היא הודעה חדשה (בלי סיכום, בלי הודעה של המשתמש, בלי כפילויות, בלי התראות סטטוס קבועות של האפליקציה) |
 | `ReplyRegistry` | מזהה הודעה ← פעולת התשובה. בזיכרון בלבד, ורשומה פגה אחרי 10 דקות |
 | `NotificationReplySender` | מממש את `MessageSender`: שולח תשובה דרך RemoteInput |
 | `NotificationAccess` | בדיקת גישה להתראות ופתיחת מסך ההגדרות |
