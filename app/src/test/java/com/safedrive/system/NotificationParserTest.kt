@@ -16,7 +16,8 @@ class NotificationParserTest {
         ts: Long = 1000,
         summary: Boolean = false,
         group: Boolean = false,
-    ) = RawNotification(key, pkg, summary, null, group, sender, text, ts)
+        ongoing: Boolean = false,
+    ) = RawNotification(key, pkg, summary, null, group, sender, text, ts, ongoing)
 
     @Test
     fun mapsSupportedPackages() {
@@ -57,6 +58,19 @@ class NotificationParserTest {
         val parser = NotificationParser()
         assertNotNull(parser.parse(raw(key = "a", ts = 1000)))
         assertNotNull(parser.parse(raw(key = "b", ts = 1000)))
+    }
+
+    @Test
+    fun ignoresOngoingStatusNotification() {
+        // WhatsApp's own "sending / checking for messages" notification (found in the 2026-11-20 phone test).
+        assertNull(NotificationParser().parse(raw(sender = "WhatsApp", text = "status", ongoing = true)))
+    }
+
+    @Test
+    fun ongoingDoesNotBlockNextRealMessage() {
+        val parser = NotificationParser()
+        assertNull(parser.parse(raw(key = "k1", ts = 1000, ongoing = true)))
+        assertNotNull(parser.parse(raw(key = "k1", ts = 1000)))
     }
 
     @Test

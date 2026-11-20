@@ -66,4 +66,26 @@ class LocalCommandsTest {
         assertEquals(Command.Change("בעוד שעה"), LocalCommands.matchConfirmation("תשנה לבעוד שעה"))
         assertNull(LocalCommands.matchConfirmation(null))
     }
+
+    // Issue #14 + Beni (2026-11-20): at "לשלוח?" only exact "שלח" / plain "כן" approve a send.
+    @Test fun softYesWordsNeverApproveASend() {
+        listOf("תקריא", "תקרא", "כן תקריא", "יאללה", "בסדר", "נכון", "אוקיי", "ok", "בטח", "קדימה", "תקריא הודעות").forEach {
+            assertNull(it, LocalCommands.matchConfirmation(it))
+        }
+        listOf("כן", "כן כן", "כן בבקשה", "yes").forEach { assertEquals(it, Command.Yes, LocalCommands.matchConfirmation(it)) }
+        listOf("שלח", "תשלח", "כן שלח", "send").forEach { assertEquals(it, Command.Send, LocalCommands.matchConfirmation(it)) }
+    }
+
+    // Issue #14: with nothing pending, the first-word rule must not turn requests into Yes / No.
+    @Test fun idleUtterancesUseExactPhrasesOnly() {
+        listOf("תקריא הודעות", "כן תקריא לי את ההודעות", "לא לשכוח לקנות חלב", "שלח לאמא שאני בדרך").forEach {
+            assertNull(it, LocalCommands.matchIdle(it))
+        }
+        assertEquals(Command.Dictate, LocalCommands.matchIdle("תרשום"))
+        assertEquals(Command.Stop, LocalCommands.matchIdle("עצור"))
+        assertEquals(Command.Yes, LocalCommands.matchIdle("תקריא"))
+        assertEquals(Command.Change("בעוד שעה"), LocalCommands.matchIdle("תשנה לבעוד שעה"))
+        assertEquals(true, LocalCommands.isReadRequest("תקריא"))
+        assertEquals(false, LocalCommands.isReadRequest("כן"))
+    }
 }

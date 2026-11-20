@@ -111,6 +111,16 @@ class DialogEngineTest {
         assertEquals(1, r.stores.drafts.size) // silence after "לא הבנתי" → draft
     }
 
+    // Beni (2026-11-20, urgent): soft Yes words at "לשלוח?" must not send.
+    @Test fun softYesAtConfirmNeverSends() = runTest {
+        for (soft in listOf("תקריא", "יאללה", "בסדר", "נכון", "אוקיי")) {
+            val r = Rig("כן", "תגיד לה שאני בדרך", soft, null)
+            r.engine.handleIncoming(mom)
+            assertTrue("'$soft' sent: ${r.sent}", r.sent.isEmpty())
+            assertEquals(soft, 1, r.stores.drafts.size) // unclear, then silence → kept as a draft
+        }
+    }
+
     @Test fun threeMisunderstandingsAtConfirmSaveDraftWithoutSending() = runTest {
         val r = Rig("כן", "בעוד חצי שעה", "בננה", "תפוח", "אגס")
         r.engine.handleIncoming(mom)
@@ -185,6 +195,25 @@ class DialogEngineTest {
         r.engine.handleUserTurn()
         assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
         assertEquals(0, r.engine.pendingCount)
+    }
+
+    // Issue #14: "תקריא הודעות" from the idle screen must reach READ_MESSAGES, not "אין כרגע משהו לאשר".
+    @Test fun idleReadRequestWithMoreWordsGoesToTheIntentModel() = runTest {
+        val r = Rig("תקריא הודעות", null)
+        r.engine.enqueue(mom)
+        r.ai.intentResult = IntentResult(Intents.READ_MESSAGES, confidence = 0.95)
+        r.engine.handleUserTurn()
+        assertEquals(listOf("תקריא הודעות"), r.ai.intentCalls)
+        assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
+        assertTrue(r.speaker.said.none { it == "אין כרגע משהו לאשר." })
+    }
+
+    @Test fun idleBareTakriReadsQueuedMessagesWithoutTheModel() = runTest {
+        val r = Rig("תקריא", null)
+        r.engine.enqueue(mom)
+        r.engine.handleUserTurn()
+        assertTrue(r.ai.intentCalls.isEmpty())
+        assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
     }
 
     // ------------------------------------------------------------ user turns, notes, failures
