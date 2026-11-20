@@ -101,6 +101,18 @@ class ListenWindowTest {
         assertEquals(1, attempts)
     }
 
+    @Test fun recognitionUnavailableIsNotRetried() = runTest {
+        var attempts = 0
+        val thrown = runCatching {
+            listenUntilSpeech(8_000, { testScheduler.currentTime }) { _ ->
+                attempts++
+                throw com.safedrive.brain.SpeechUnavailableException()
+            }
+        }.exceptionOrNull()
+        assertTrue(thrown is com.safedrive.brain.SpeechUnavailableException)
+        assertEquals(1, attempts) // no restart loop against a dead network
+    }
+
     @Test fun aLongBlankAttemptThatOutlivesTheWindowIsNotRetried() = runTest {
         val (text, attempts) = retrying(9_000L to "")
         assertNull(text)

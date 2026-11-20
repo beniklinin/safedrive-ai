@@ -14,6 +14,7 @@ import android.speech.SpeechRecognizer
 import com.safedrive.brain.DialogLog
 import com.safedrive.brain.Ears
 import com.safedrive.brain.ListenMode
+import com.safedrive.brain.SpeechUnavailableException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -69,6 +70,13 @@ class AndroidSpeechInput(
             }
 
             override fun onError(error: Int) {
+                if (error in NO_NETWORK_ERRORS) {
+                    // No reception (Hebrew recognition needs the network): tell the dialog, don't
+                    // fake silence and don't keep restarting (issue: offline behaviour).
+                    log.log("📵 STT error $error")
+                    result.completeExceptionally(SpeechUnavailableException())
+                    return
+                }
                 // ERROR_CLIENT after our own cancel() is expected, not worth a log line.
                 val expected = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                     (error == SpeechRecognizer.ERROR_CLIENT && result.isCompleted)
@@ -107,6 +115,11 @@ class AndroidSpeechInput(
             main.post { r.cancel() } // barge-in / Drive Mode off while listening
             throw e
         }
+    }
+
+    private companion object {
+        /** NETWORK_TIMEOUT, NETWORK, SERVER, SERVER_DISCONNECTED, LANGUAGE_UNAVAILABLE (offline pack missing). */
+        val NO_NETWORK_ERRORS = setOf(1, 2, 4, 11, 13)
     }
 
     fun destroy() {
