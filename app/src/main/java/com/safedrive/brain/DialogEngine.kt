@@ -224,7 +224,7 @@ class DialogEngine(
      * (rule 4). Timeout / offline → UNCLEAR. No send is ever decided here.
      */
     private suspend fun offer(heard: String, question: Question): OfferAnswer =
-        LocalCommands.offerAnswer(heard) ?: (think { ai.answer(heard, question) } ?: OfferAnswer.UNCLEAR)
+        LocalCommands.offerAnswer(heard, question) ?: (think { ai.answer(heard, question) } ?: OfferAnswer.UNCLEAR)
 
     private suspend fun confirmAndSend(msg: IncomingMessage, instruction: String) {
         var draft = composeDraft(msg, instruction) ?: return

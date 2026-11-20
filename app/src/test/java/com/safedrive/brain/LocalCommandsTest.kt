@@ -64,15 +64,17 @@ class LocalCommandsTest {
     @Test fun naturalApprovalsSend() {
         assertAll(SendDecision.Send, "כן", "שלח", "תשלח", "סבבה", "בטח", "יאללה", "אוקיי", "בסדר", "קדימה", "OK")
         assertAll(SendDecision.Send, "כן שלח", "יאללה תשלח", "שלח את זה בבקשה", "כן כן", "שלח.", "Send!")
+        assertAll(SendDecision.Send, "יאללה שלח", "סבבה שלח", "שלח אחי", "כן אחי", "סבבה אחי שלח את זה") // Beni's list
     }
 
     @Test fun refusalsCancelEvenNextToAnApproval() {
         assertAll(SendDecision.Cancel, "לא", "עזוב", "בטל", "עצור", "די")
-        assertAll(SendDecision.Cancel, "לא בסדר", "אל תשלח", "שלח לא", "לא שלח", "כן לא", "לא לשלוח")
+        assertAll(SendDecision.Cancel, "לא בסדר", "אל תשלח", "שלח לא", "לא שלח", "כן לא", "לא לשלוח", "לא יאללה")
     }
 
     @Test fun hesitationAndUnknownWordsAskAgainAndNeverSend() {
-        assertAll(SendDecision.AskAgain, "רגע שלח", "חכה", "שנייה", "רגע", "אולי")
+        assertAll(SendDecision.AskAgain, "רגע שלח", "חכה", "שנייה", "רגע", "אולי", "תשנה", "אממ", "סבבה אבל תשנה")
+        assertAll(SendDecision.AskAgain, "אחי") // filler alone
         assertAll(SendDecision.AskAgain, "שלח למישהו אחר", "בסדר גמור", "כן אבל", "שלח לאבא")
         assertAll(SendDecision.AskAgain, "בבקשה", "את זה") // filler alone
         assertAll(SendDecision.AskAgain, "תקריא", "נכון", "מה") // fine at "להקריא?", not approval to send
@@ -106,13 +108,30 @@ class LocalCommandsTest {
 
     // ---------------------------------------------------------------- issue #21: "להקריא?" / "לענות?"
 
-    @Test fun offerAnswersFromTheLocalLists() {
-        listOf("כן", "סבבה", "יאללה", "בטח", "אוקיי", "בסדר", "קדימה", "נכון", "תקריא", "תקריא לי", "כן בבקשה", "yes", "OK")
-            .forEach { assertEquals(it, OfferAnswer.YES, LocalCommands.offerAnswer(it)) }
-        listOf("לא", "עזוב", "עזבי", "אחר כך", "לא עכשיו", "אחרי זה", "אל תקריא", "דלג", "no")
-            .forEach { assertEquals(it, OfferAnswer.NO, LocalCommands.offerAnswer(it)) }
-        listOf("נו תקריא כבר מה הוא רוצה", "תגיד לה שאני בדרך", "", null)
-            .forEach { assertNull("$it", LocalCommands.offerAnswer(it)) } // → the model / the reply instruction
+    // Beni's phrase list (2026-11-20).
+    @Test fun readOfferPhrases() {
+        listOf("כן", "סבבה", "יאללה", "בטח", "תקריא", "תקריא לי", "קדימה", "אוקיי", "בסדר", "נו", "למה לא", "יאללה תקריא")
+            .forEach { assertEquals(it, OfferAnswer.YES, LocalCommands.offerAnswer(it, Question.READ)) }
+        listOf("לא", "עזוב", "אחר כך", "לא עכשיו", "תעזוב", "דלג", "לא צריך", "אח\"כ")
+            .forEach { assertEquals(it, OfferAnswer.NO, LocalCommands.offerAnswer(it, Question.READ)) }
+        listOf("נו תקריא כבר מה הוא רוצה", "תענה", "זהו", "", null)
+            .forEach { assertNull("$it", LocalCommands.offerAnswer(it, Question.READ)) } // → the model
+    }
+
+    @Test fun replyOfferPhrases() {
+        listOf("כן", "סבבה", "יאללה", "בטח", "תענה", "כן תענה", "קדימה")
+            .forEach { assertEquals(it, OfferAnswer.YES, LocalCommands.offerAnswer(it, Question.REPLY)) }
+        listOf("לא", "עזוב", "לא צריך", "אחר כך", "זהו", "תמשיך")
+            .forEach { assertEquals(it, OfferAnswer.NO, LocalCommands.offerAnswer(it, Question.REPLY)) }
+        listOf("תגיד לה שאני בדרך", "תקריא", "נו")
+            .forEach { assertNull(it, LocalCommands.offerAnswer(it, Question.REPLY)) } // → model / reply instruction
+    }
+
+    // Beni's must-not-send list, end to end through the rule.
+    @Test fun beniMustNeverSend() {
+        listOf("לא בסדר", "רגע שלח", "שלח למישהו אחר", "סבבה אבל תשנה", "לא יאללה").forEach {
+            assertTrue(it, LocalCommands.sendDecision(it) != SendDecision.Send)
+        }
     }
 
     // Issue #14: with nothing pending, the first-word rule must not turn requests into Yes / No.

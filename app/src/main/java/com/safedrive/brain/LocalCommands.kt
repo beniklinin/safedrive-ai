@@ -66,7 +66,7 @@ object LocalCommands {
     )
 
     /** Allowed only together with an [approve] word ("שלח את זה בבקשה"). */
-    private val filler = words("בבקשה", "את", "זה")
+    private val filler = words("בבקשה", "את", "זה", "אחי")
 
     /** Any of these → cancel, even next to an approval ("לא בסדר", "אל תשלח", "שלח לא"). */
     private val refuse = words(
@@ -94,22 +94,34 @@ object LocalCommands {
     // ---------------------------------------------------------------- "להקריא?" / "לענות?" (issue #21)
     // Local fast path; anything else goes to the backend's `answer` task. No send involved here.
 
-    private val offerYes = words(
-        "כן", "סבבה", "יאללה", "בטח", "אוקיי", "אוקי", "בסדר", "קדימה", "נכון", "תקריא", "תקרא",
-        "תקריא לי", "כן בבקשה", "כן כן", "כן תקריא", "כן תקרא", "yes", "ok", "okay",
+    // Beni's phrase list (2026-11-20), one list per question. "תענה" / "זהו" / "תמשיך" only make
+    // sense at "לענות?", "נו" / "למה לא" at "להקריא?".
+    private val offerYes: Map<Question, Set<String>> = mapOf(
+        Question.READ to words(
+            "כן", "סבבה", "יאללה", "בטח", "תקריא", "תקריא לי", "קדימה", "אוקיי", "בסדר", "נו", "למה לא",
+            "יאללה תקריא", "תקרא", "נכון", "כן בבקשה", "כן כן", "כן תקריא", "כן תקרא", "אוקי", "yes", "ok", "okay",
+        ),
+        Question.REPLY to words(
+            "כן", "סבבה", "יאללה", "בטח", "תענה", "כן תענה", "קדימה", "כן כן", "כן בבקשה", "yes",
+        ),
     )
-    private val offerNo = words(
-        "לא", "עזוב", "עזבי", "אחר כך", "לא עכשיו", "אחרי זה", "אל תקריא", "דלג", "תדלג", "לא תודה",
-        "לא צריך", "no",
+    private val offerNo: Map<Question, Set<String>> = mapOf(
+        Question.READ to words(
+            "לא", "עזוב", "אחר כך", "לא עכשיו", "תעזוב", "דלג", "לא צריך", "אח\"כ", "עזבי", "אחרי זה",
+            "אל תקריא", "תדלג", "לא תודה", "no",
+        ),
+        Question.REPLY to words(
+            "לא", "עזוב", "לא צריך", "אחר כך", "זהו", "תמשיך", "עזבי", "תעזוב", "לא תודה", "לא עכשיו", "דלג", "no",
+        ),
     )
 
-    /** YES / NO when the whole answer is a known phrase; null = ask the model. */
-    fun offerAnswer(raw: String?): OfferAnswer? {
+    /** YES / NO when the whole answer is a known phrase for [question]; null = ask the model. */
+    fun offerAnswer(raw: String?, question: Question): OfferAnswer? {
         if (raw.isNullOrBlank()) return null
         val n = normalize(raw)
         return when (n) {
-            in offerYes -> OfferAnswer.YES
-            in offerNo -> OfferAnswer.NO
+            in offerYes.getValue(question) -> OfferAnswer.YES
+            in offerNo.getValue(question) -> OfferAnswer.NO
             else -> null
         }
     }

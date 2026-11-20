@@ -130,7 +130,7 @@ class DialogEngineTest {
     }
 
     @Test fun refusalNextToAnApprovalCancels() = runTest {
-        for (no in listOf("לא בסדר", "אל תשלח", "כן לא")) {
+        for (no in listOf("לא בסדר", "אל תשלח", "כן לא", "לא לשלוח", "לא יאללה", "בטל")) {
             val r = Rig("כן", "תגיד לה שאני בדרך", no)
             r.engine.handleIncoming(mom)
             assertTrue(no, r.sent.isEmpty())
@@ -144,6 +144,24 @@ class DialogEngineTest {
         r.engine.handleIncoming(mom)
         assertEquals(1, r.speaker.said.count { it == "לא הבנתי, לשלוח?" })
         assertEquals(1, r.sent.size)
+    }
+
+    // Beni's must-not-send list through the whole dialog (each then silence → draft or cancel, never sent).
+    @Test fun beniMustNeverSendInTheDialog() = runTest {
+        for (u in listOf("לא בסדר", "רגע שלח", "שלח למישהו אחר", "סבבה אבל תשנה", "לא יאללה")) {
+            val r = Rig("כן", "תגיד לה שאני בדרך", u, null)
+            r.engine.handleIncoming(mom)
+            assertTrue("'$u' sent: ${r.sent}", r.sent.isEmpty())
+        }
+    }
+
+    @Test fun replyOfferNoMovesOnWithoutDrafting() = runTest {
+        for (no in listOf("זהו", "תמשיך")) {
+            val r = Rig("כן", no)
+            r.engine.handleIncoming(mom)
+            assertTrue(no, r.ai.draftInstructions.isEmpty())
+            assertTrue(no, r.ai.answerCalls.isEmpty()) // local list, no model call
+        }
     }
 
     @Test fun twoReasksAtMostThenDraft() = runTest {
