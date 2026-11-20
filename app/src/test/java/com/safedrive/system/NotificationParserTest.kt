@@ -90,6 +90,17 @@ class NotificationParserTest {
         assertNotNull(parser.parse(raw(key = "k1", text = "great, see you", ts = 2000)))
     }
 
+    // Review of #17: our "בסדר" echo is dropped once; the contact's "בסדר" right after is a real message.
+    @Test
+    fun contactWritingTheSameWordsAfterOurReplyIsDelivered() {
+        val recent = RecentReplies(now = { 0L })
+        recent.record("k1", "בסדר")
+        val parser = NotificationParser(recent = recent)
+        assertNull(parser.parse(raw(key = "k1", sender = "Dana", text = "בסדר", ts = 2000)))    // echo
+        assertNull(parser.parse(raw(key = "k1", sender = "Dana", text = "בסדר", ts = 2000)))    // same post again: deduped
+        assertNotNull(parser.parse(raw(key = "k1", sender = "Dana", text = "בסדר", ts = 3000))) // Dana's real reply
+    }
+
     @Test
     fun ownMessageIsRecognisedByUserKeyOrName() {
         assertTrue(NotificationParser.isSelf("me", "Beni", "me", "Beni"))
