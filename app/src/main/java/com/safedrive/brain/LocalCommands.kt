@@ -54,15 +54,42 @@ object LocalCommands {
     private val changePrefixes = listOf("תשנה את זה ל", "תשנה ל", "תשני ל", "שנה ל", "במקום זה")
 
     /**
-     * Stricter [match] for the send confirmation (security rule 5): approval counts only as an
-     * exact phrase from the table, so "כן רגע" or "כן אבל" are unclear, not a send. Refusals and
+     * The only answers that approve a send (security rule 5): an exact "שלח" phrase, or an exact
+     * plain "כן". Softer Yes words that fit "להקריא?" ("תקריא", "יאללה", "בסדר", "נכון", "אוקיי",
+     * "בטח") are NOT approval to send.
+     */
+    private val sendApprovals: Set<String> =
+        phrases.filterValues { it == Command.Send }.keys + listOf("כן", "כן כן", "כן בבקשה", "yes").map(::normalize)
+
+    /**
+     * Stricter [match] for the send confirmation: approval only as an exact phrase from
+     * [sendApprovals], so "כן רגע", "כן אבל" or "תקריא" are unclear, not a send. Refusals and
      * changes keep the lenient rules, since they never send.
      */
     fun matchConfirmation(raw: String?): Command? {
         val cmd = match(raw) ?: return null
         if (cmd != Command.Yes && cmd != Command.Send) return cmd
-        return phrases[normalize(raw!!)]?.takeIf { it == cmd }
+        val n = normalize(raw!!)
+        return if (n in sendApprovals) phrases[n] else null
     }
+
+    /**
+     * For a user-initiated utterance (no question pending): exact phrases and "תשנה ל..." only,
+     * no first-word rule, so "תקריא הודעות" or "לא לשכוח לקנות חלב" go to the intent model
+     * instead of being taken as Yes / No.
+     */
+    fun matchIdle(raw: String?): Command? {
+        if (raw.isNullOrBlank()) return null
+        val n = normalize(raw)
+        phrases[n]?.let { return it }
+        return match(raw) as? Command.Change
+    }
+
+    /** "תקריא" / "כן תקרא" on their own: a request to hear messages when nothing is pending. */
+    fun isReadRequest(raw: String?): Boolean =
+        raw != null && normalize(raw) in readWords
+
+    private val readWords = listOf("תקריא", "תקרא", "כן תקריא", "כן תקרא").map(::normalize).toSet()
 
     /** Returns null when the utterance is not a known short command (free text → LLM / dialog). */
     fun match(raw: String?): Command? {

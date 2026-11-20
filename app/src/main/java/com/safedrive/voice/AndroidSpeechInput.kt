@@ -13,12 +13,10 @@ import android.speech.SpeechRecognizer
 import com.safedrive.brain.DialogLog
 import com.safedrive.brain.Ears
 import com.safedrive.brain.ListenMode
-import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Hebrew STT with Android's built-in SpeechRecognizer (first candidate in the STT comparison;
@@ -47,29 +45,38 @@ class AndroidSpeechInput(
         try {
             tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) // "recording started" cue (spec 2.7)
             delay(180) // don't let the recognizer hear its own beep
-            withTimeoutOrNull(timeoutMs) { recognizeOnce(mode) }
+            recognizeOnce(mode, timeoutMs)
         } finally {
             focus.release()
         }
     }
 
-    private suspend fun recognizeOnce(mode: ListenMode): String? = suspendCancellableCoroutine { cont ->
+    /**
+     * One recognition. [startTimeoutMs] is only for speech to begin; after onBeginningOfSpeech the
+     * recognizer may finish up to [ListenMode.maxMs] (see [awaitSpeech]). Before, a hard 6 s cap
+     * cancelled answers that started after ~3 s (issue #14).
+     */
+    private suspend fun recognizeOnce(mode: ListenMode, startTimeoutMs: Long): String? {
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        val speechStarted = CompletableDeferred<Unit>()
+        val result = CompletableDeferred<String?>()
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
-                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (cont.isActive) cont.resume(text)
+                result.complete(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
             }
 
             override fun onError(error: Int) {
-                if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    log.log("⚠️ STT error $error")
-                }
-                if (cont.isActive) cont.resume(null)
+                // ERROR_CLIENT after our own cancel() is expected, not worth a log line.
+                val expected = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    (error == SpeechRecognizer.ERROR_CLIENT && result.isCompleted)
+                if (!expected) log.log("⚠️ STT error $error")
+                result.complete(null)
             }
 
             override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
+            override fun onBeginningOfSpeech() {
+                speechStarted.complete(Unit)
+            }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
@@ -85,7 +92,18 @@ class AndroidSpeechInput(
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, mode.endSilenceMs)
         }
         r.startListening(intent)
-        cont.invokeOnCancellation { main.post { r.cancel() } }
+        try {
+            val text = awaitSpeech(startTimeoutMs, mode.maxMs, speechStarted, result)
+            if (text == null && !result.isCompleted) {
+                result.complete(null) // mark as ours, so the ERROR_CLIENT that follows is not logged
+                r.cancel()
+            }
+            return text
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            result.complete(null)
+            main.post { r.cancel() } // barge-in / Drive Mode off while listening
+            throw e
+        }
     }
 
     fun destroy() {
