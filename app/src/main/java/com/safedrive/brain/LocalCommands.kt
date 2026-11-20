@@ -53,24 +53,65 @@ object LocalCommands {
     // Longest first. Prefixes ending in "ל" also match when STT glues it to the next word ("תשנה לבעוד שעה").
     private val changePrefixes = listOf("תשנה את זה ל", "תשנה ל", "תשני ל", "שנה ל", "במקום זה")
 
-    /**
-     * The only answers that approve a send (security rule 5): an exact "שלח" phrase, or an exact
-     * plain "כן". Softer Yes words that fit "להקריא?" ("תקריא", "יאללה", "בסדר", "נכון", "אוקיי",
-     * "בטח") are NOT approval to send.
-     */
-    private val sendApprovals: Set<String> =
-        phrases.filterValues { it == Command.Send }.keys + listOf("כן", "כן כן", "כן בבקשה", "yes").map(::normalize)
+    // ---------------------------------------------------------------- "לשלוח?" (issue #21)
+    // A fixed local rule, never the LLM (security rules 4 and 5). Natural approvals are allowed,
+    // but an utterance sends only if EVERY word is known to approve (or is filler).
+
+    private fun words(vararg ws: String) = ws.map(::normalize).toSet()
+
+    /** Words that approve a send. */
+    private val approve = words(
+        "כן", "שלח", "תשלח", "שלחי", "תשלחי", "לשלוח", "סבבה", "בטח", "יאללה", "אוקיי", "אוקי",
+        "בסדר", "קדימה", "yes", "ok", "okay", "send",
+    )
+
+    /** Allowed only together with an [approve] word ("שלח את זה בבקשה"). */
+    private val filler = words("בבקשה", "את", "זה")
+
+    /** Any of these → cancel, even next to an approval ("לא בסדר", "אל תשלח", "שלח לא"). */
+    private val refuse = words(
+        "לא", "אל", "עזוב", "עזבי", "בטל", "תבטל", "ביטול", "עצור", "תעצור", "די", "no", "cancel", "stop",
+    )
 
     /**
-     * Stricter [match] for the send confirmation: approval only as an exact phrase from
-     * [sendApprovals], so "כן רגע", "כן אבל" or "תקריא" are unclear, not a send. Refusals and
-     * changes keep the lenient rules, since they never send.
+     * The answer to "לשלוח?":
+     * 1. "תשנה ל…" / "במקום זה …" → [SendDecision.Change].
+     * 2. Every word in approve ∪ filler, at least one approve → [SendDecision.Send].
+     * 3. Otherwise never a send: any refuse word → [SendDecision.Cancel]; else (hesitation such as
+     *    "רגע שלח", unknown words such as "שלח לאבא") → [SendDecision.AskAgain].
+     * Silence is handled by the caller (→ draft).
      */
-    fun matchConfirmation(raw: String?): Command? {
-        val cmd = match(raw) ?: return null
-        if (cmd != Command.Yes && cmd != Command.Send) return cmd
-        val n = normalize(raw!!)
-        return if (n in sendApprovals) phrases[n] else null
+    fun sendDecision(raw: String?): SendDecision {
+        if (raw.isNullOrBlank()) return SendDecision.AskAgain
+        (match(raw) as? Command.Change)?.let { return SendDecision.Change(it.instruction) }
+        val ws = normalize(raw).split(' ').filter { it.isNotEmpty() }
+        if (ws.isEmpty()) return SendDecision.AskAgain
+        if (ws.all { it in approve || it in filler } && ws.any { it in approve }) return SendDecision.Send
+        if (ws.any { it in refuse }) return SendDecision.Cancel
+        return SendDecision.AskAgain
+    }
+
+    // ---------------------------------------------------------------- "להקריא?" / "לענות?" (issue #21)
+    // Local fast path; anything else goes to the backend's `answer` task. No send involved here.
+
+    private val offerYes = words(
+        "כן", "סבבה", "יאללה", "בטח", "אוקיי", "אוקי", "בסדר", "קדימה", "נכון", "תקריא", "תקרא",
+        "תקריא לי", "כן בבקשה", "כן כן", "כן תקריא", "כן תקרא", "yes", "ok", "okay",
+    )
+    private val offerNo = words(
+        "לא", "עזוב", "עזבי", "אחר כך", "לא עכשיו", "אחרי זה", "אל תקריא", "דלג", "תדלג", "לא תודה",
+        "לא צריך", "no",
+    )
+
+    /** YES / NO when the whole answer is a known phrase; null = ask the model. */
+    fun offerAnswer(raw: String?): OfferAnswer? {
+        if (raw.isNullOrBlank()) return null
+        val n = normalize(raw)
+        return when (n) {
+            in offerYes -> OfferAnswer.YES
+            in offerNo -> OfferAnswer.NO
+            else -> null
+        }
     }
 
     /**

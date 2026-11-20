@@ -56,6 +56,19 @@ class ProxyAiClientTest {
         assertTrue(ctx["now"]!!.jsonPrimitive.content.matches(Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}""")))
     }
 
+    // Issue #21: only the driver's words + the question go out; later/no/garbage map safely.
+    @Test fun answerSendsOnlyTheUtteranceAndTheQuestion() = runTest {
+        for ((wire, expected) in listOf("yes" to OfferAnswer.YES, "later" to OfferAnswer.NO, "no" to OfferAnswer.NO, "send" to OfferAnswer.UNCLEAR)) {
+            server.enqueue(MockResponse().setBody("""{"answer":"$wire","ms":400}"""))
+            assertEquals(wire, expected, client().answer("נו תקריא כבר", Question.READ))
+            val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            assertEquals("answer", body["task"]!!.jsonPrimitive.content)
+            assertEquals("נו תקריא כבר", body["input"]!!.jsonPrimitive.content)
+            assertEquals(setOf("question"), body["context"]!!.jsonObject.keys) // nothing about the message
+            assertEquals("read", body["context"]!!.jsonObject["question"]!!.jsonPrimitive.content)
+        }
+    }
+
     @Test fun draftSendsMessageAsInputAndInstructionInContext() = runTest {
         server.enqueue(MockResponse().setBody("""{"text":"אני מגיע בעוד חצי שעה","ms":800}"""))
         assertEquals("אני מגיע בעוד חצי שעה", client().draftReply(mom, "תגיד לה שבעוד חצי שעה"))

@@ -60,13 +60,18 @@ class DialogEngine(
         lastMessage = msg
         val where = if (msg.isGroup) " בקבוצה" else ""
         speak("הודעה חדשה$where מ${msg.sender}. להקריא?")
-        when (LocalCommands.match(listen(ListenMode.COMMAND, timeouts.commandMs))) {
-            Command.Yes, Command.Send -> readAndOfferReply(msg)
-            Command.No, Command.Skip, Command.Cancel -> {
+        val heard = listen(ListenMode.COMMAND, timeouts.commandMs)
+        if (heard == null || LocalCommands.matchIdle(heard) == Command.Stop) {
+            pending.addLast(msg) // silence / "עצור": keep it unread, stay quiet
+            return@session
+        }
+        when (offer(heard, Question.READ)) {
+            OfferAnswer.YES -> readAndOfferReply(msg)
+            OfferAnswer.NO -> {
                 pending.addLast(msg)
                 speak("בסדר, אקריא אחר כך.")
             }
-            else -> pending.addLast(msg) // silence / stop / unclear: keep it unread, stay quiet
+            OfferAnswer.UNCLEAR -> pending.addLast(msg) // keep it unread, stay quiet
         }
     }
 
@@ -196,34 +201,51 @@ class DialogEngine(
 
         speak("רוצה לענות?")
         val answer = listen(ListenMode.COMMAND, timeouts.commandMs) ?: return true
-        val instruction = when (val cmd = LocalCommands.match(answer)) {
-            Command.Yes -> {
-                speak("מה לענות?")
-                listen(ListenMode.DICTATION, timeouts.dictationStartMs) ?: return true
+        if (LocalCommands.matchIdle(answer) == Command.Stop) return false
+        val change = LocalCommands.match(answer) as? Command.Change
+        val instruction = when {
+            change != null -> change.instruction
+            else -> when (offer(answer, Question.REPLY)) {
+                OfferAnswer.YES -> {
+                    speak("מה לענות?")
+                    listen(ListenMode.DICTATION, timeouts.dictationStartMs) ?: return true
+                }
+                OfferAnswer.NO -> return true
+                OfferAnswer.UNCLEAR -> answer // free text such as "תגיד לה שבעוד חצי שעה"
             }
-            Command.Stop -> return false
-            is Command.Change -> cmd.instruction
-            null -> answer // free text such as "תגיד לה שבעוד חצי שעה"
-            else -> return true
         }
         confirmAndSend(msg, instruction)
         return true
     }
 
+    /**
+     * Answer to "להקריא?" / "לענות?" (issue #21): the local lists first (no network), else the
+     * backend's `answer` task with ONLY the driver's words and the question, never the message
+     * (rule 4). Timeout / offline → UNCLEAR. No send is ever decided here.
+     */
+    private suspend fun offer(heard: String, question: Question): OfferAnswer =
+        LocalCommands.offerAnswer(heard) ?: (think { ai.answer(heard, question) } ?: OfferAnswer.UNCLEAR)
+
     private suspend fun confirmAndSend(msg: IncomingMessage, instruction: String) {
         var draft = composeDraft(msg, instruction) ?: return
         var misses = 0
+        var readBack = true
         while (true) {
             // Spec risk table: the read-back names the recipient AND the content.
-            speak("התשובה ל${msg.sender}: \"$draft\". לשלוח?")
+            speak(if (readBack) "לשלוח ל${msg.sender}: \"$draft\"?" else "לא הבנתי, לשלוח?")
             val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
             if (answer == null) {
                 drafts.saveDraft(msg.id, draft)
                 speak("לא שמעתי אישור. שמרתי כטיוטה ולא שלחתי.")
                 return
             }
-            when (val cmd = LocalCommands.matchConfirmation(answer)) {
-                Command.Send, Command.Yes -> {
+            if (LocalCommands.matchIdle(answer) == Command.Repeat) { // "תחזור": hear the draft again
+                readBack = true
+                continue
+            }
+            // Security rule 5: a fixed local rule (LocalCommands.sendDecision), never the LLM.
+            when (val decision = LocalCommands.sendDecision(answer)) {
+                SendDecision.Send -> {
                     // The only send in the app. false = the system part could not send (e.g. no RemoteInput).
                     if (sender().sendReply(msg.id, draft)) {
                         speak("נשלח.")
@@ -233,23 +255,23 @@ class DialogEngine(
                     }
                     return
                 }
-                is Command.Change -> draft = composeDraft(msg, cmd.instruction) ?: return
-                Command.No, Command.Cancel, Command.Stop -> {
+                is SendDecision.Change -> {
+                    draft = composeDraft(msg, decision.instruction) ?: return
+                    misses = 0
+                    readBack = true
+                }
+                SendDecision.Cancel -> {
                     speak("בוטל, לא נשלח.")
                     return
                 }
-                Command.Repeat -> Unit
-                else -> {
+                SendDecision.AskAgain -> { // hesitation or unknown words: never a send
                     misses++
                     if (misses >= MAX_MISSES) {
                         drafts.saveDraft(msg.id, draft)
                         speak("לא הבנתי. שמרתי כטיוטה ולא שלחתי.")
                         return
                     }
-                    speak(
-                        if (misses == 1) "לא הבנתי. אפשר לומר שלח, לא, או תשנה ל..."
-                        else "רק כן או לא, בבקשה."
-                    )
+                    readBack = false // "לא הבנתי, לשלוח?" (at most twice)
                 }
             }
         }
