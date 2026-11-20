@@ -4,7 +4,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { parseIntent, draftReply } from "../src/ai.ts";
 import { createServer } from "../src/server.ts";
-import { chooseProvider, ConfigError } from "../src/providers/index.ts";
+import { chooseProvider, ConfigError, effortFromEnv } from "../src/providers/index.ts";
 import {
   FAKE_API_KEY, FAKE_OPENAI_KEY, SECRET, fakeOpenAI, json, oaResponse, openaiEnv, portOf, postAi,
   startMockOpenAI, startProxy,
@@ -57,6 +57,29 @@ test("draft: writer model, plain text, sender attribute escaped", async () => {
   assert.equal(sent.store, false);
   const attrs = /<incoming_message ([^>]*)>/.exec(sent.input)?.[1] ?? "";
   assert.deepEqual(attrs.match(/\w+="/g), ['sender="', 'app="', 'group="']);
+});
+
+test("reasoning effort: low by default, per-model override (OPENAI_INTENT_EFFORT / OPENAI_WRITER_EFFORT)", async () => {
+  const efforts: string[] = [];
+  const record = (p: { reasoning: { effort: string } }, n: number) => { efforts.push(p.reasoning.effort); return oaResponse(n === 1 ? INTENT_JSON : "ok"); };
+  const byDefault = fakeOpenAI((p: { reasoning: { effort: string } }) => record(p, efforts.length + 1));
+  await parseIntent(byDefault, "x");
+  await draftReply(byDefault, "x", {});
+  assert.deepEqual(efforts, ["low", "low"]);
+
+  efforts.length = 0;
+  const tuned = fakeOpenAI((p: { reasoning: { effort: string } }) => record(p, efforts.length + 1), { intentEffort: "none", writerEffort: "medium" });
+  await parseIntent(tuned, "x");
+  await draftReply(tuned, "x", {});
+  assert.deepEqual(efforts, ["none", "medium"]);
+});
+
+test("effort env values are validated (no silent typo)", () => {
+  assert.equal(effortFromEnv({}, "OPENAI_INTENT_EFFORT"), undefined);
+  assert.equal(effortFromEnv({ OPENAI_INTENT_EFFORT: " None " }, "OPENAI_INTENT_EFFORT"), "none");
+  for (const bad of ["max", "lo", "minimal"]) {
+    assert.throws(() => effortFromEnv({ OPENAI_INTENT_EFFORT: bad }, "OPENAI_INTENT_EFFORT"), ConfigError);
+  }
 });
 
 test("models can be overridden (OPENAI_INTENT_MODEL / OPENAI_WRITER_MODEL)", async () => {

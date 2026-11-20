@@ -20,6 +20,7 @@
 - אם מוגדר רק מפתח אחד, משתמשים בו. אם מוגדרים שניהם, נבחר Anthropic, אלא אם `AI_PROVIDER=openai`.
 - בלי אף מפתח השרת לא עולה, ומודיע מה חסר.
 - אפשר להחליף את המודלים של OpenAI בלי לשנות קוד: `OPENAI_INTENT_MODEL` ו-`OPENAI_WRITER_MODEL`.
+- אפשר לשנות גם את רמת ה-reasoning: ‏`OPENAI_INTENT_EFFORT` ו-`OPENAI_WRITER_EFFORT` (`none` / `low` / `medium`, ברירת מחדל `low`). ערך לא חוקי עוצר את השרת עם הודעה ברורה.
 - הפרומפטים, עטיפת הנתונים (הגנה מ-prompt injection) ובדיקת הפלט משותפים לשני הספקים (`src/ai.ts`). כל ספק נמצא בקובץ משלו ב-`src/providers/`.
 - ב-OpenAI נשלח `store: false`: התשובות לא נשמרות כ-application state. לוגים לניטור שימוש לרעה נשמרים אצל OpenAI עד 30 יום בכל זאת (חוץ מבחשבון ZDR). ראו [[DECISIONS]].
 

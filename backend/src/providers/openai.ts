@@ -12,9 +12,16 @@ export const OPENAI_WRITER_MODEL = "gpt-6.1-terra";
 /** The part of the SDK client we use: lets tests pass a small fake. */
 export type OpenAIClient = Pick<OpenAI, "responses">;
 
+/** Reasoning effort levels we allow (both models support none … max; more than medium is never worth it here). */
+export const EFFORTS = ["none", "low", "medium"] as const;
+export type Effort = (typeof EFFORTS)[number];
+export const DEFAULT_EFFORT: Effort = "low";
+
 export interface OpenAIModels {
   intent?: string;
   writer?: string;
+  intentEffort?: Effort;
+  writerEffort?: Effort;
 }
 
 /** The fields of a Responses API result that we read (kept loose: fakes return plain JSON). */
@@ -51,6 +58,8 @@ async function upstream<T>(call: () => Promise<T>): Promise<T> {
 export function createOpenAIProvider(client: OpenAIClient = new OpenAI(), models: OpenAIModels = {}): AiProvider {
   const intentModel = models.intent || OPENAI_INTENT_MODEL;
   const writerModel = models.writer || OPENAI_WRITER_MODEL;
+  const intentEffort = models.intentEffort ?? DEFAULT_EFFORT;
+  const writerEffort = models.writerEffort ?? DEFAULT_EFFORT;
 
   return {
     name: "openai",
@@ -63,7 +72,7 @@ export function createOpenAIProvider(client: OpenAIClient = new OpenAI(), models
           instructions: system,
           input: user,
           max_output_tokens: 2048, // includes reasoning tokens
-          reasoning: { effort: "low" },
+          reasoning: { effort: intentEffort },
           text: { format: { type: "json_schema", name: "intent", schema, strict: true } },
           // No application-state storage (default would keep responses 30+ days). Abuse-monitoring
           // logs (up to 30 days) still apply unless the account has Zero Data Retention.
@@ -83,7 +92,7 @@ export function createOpenAIProvider(client: OpenAIClient = new OpenAI(), models
           instructions: system,
           input: user,
           max_output_tokens: 1024,
-          reasoning: { effort: "low" }, // short replies; keep latency inside the 2.5 s budget
+          reasoning: { effort: writerEffort }, // short replies; keep latency inside the 2.5 s budget
           store: false,
         }),
       );
