@@ -83,6 +83,8 @@ talk tap; this moves to the permissions wizard later. `app/src/debug/` holds a d
 `feature/<name>` → PR to `dev` → PR to `main`.
 
 - Branch every feature off `dev`. Merge into `dev` through a Pull Request once CI is green.
+- Merge rule (agreed by both devs): a PR may be merged once CI is green and the other developer
+  has approved it. The developer who approved it may merge it.
 - `dev` → `main` only after the full regression suite passes locally (including emulator tests).
 - Never commit directly to `dev` or `main`.
 
