@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.safedrive.contract.SafeDrive
 import com.safedrive.ui.MainActivity
 
 private const val TAG = "SafeDriveDriveMode"
@@ -29,6 +30,9 @@ private const val TAG = "SafeDriveDriveMode"
  * sticky restart) it runs without it until [refresh] is called from the app in front.
  */
 class DriveModeService : Service() {
+
+    /** Whether the current foreground start included the microphone (or needs none, before Android 11). */
+    private var hasMic = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -49,17 +53,43 @@ class DriveModeService : Service() {
             ?.let { runCatching { DriveSource.valueOf(it) }.getOrNull() }
             ?: state.source
 
-        val wantMic = micAllowed()
+        // Steering-wheel press (spike): the system's media-key dispatch may allow the microphone type
+        // from the background for a short window. Already running with it → just listen.
+        val fromButton = intent?.getBooleanExtra(EXTRA_FROM_BUTTON, false) == true
+        if (fromButton && hasMic) {
+            Log.d(TAG, "button source=$source mic=true (already)")
+            listen()
+            return START_STICKY
+        }
+
+        val wantMic = micAllowed(userGesture = fromButton)
         if (!startAsForeground(source, wantMic) && !(wantMic && startAsForeground(source, mic = false))) {
             DriveModeController.onEvent(this, DriveEvent.ManualOff)
             return START_NOT_STICKY
         }
+        SteeringButton.start(this)
+        if (fromButton) {
+            Log.d(TAG, "button source=$source mic=$hasMic")
+            if (hasMic) listen() // never listen without the microphone: the voice would hear silence
+        }
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        SteeringButton.stop()
+        hasMic = false
+        super.onDestroy()
+    }
+
+    private fun listen() {
+        SafeDrive.init(this)
+        SafeDrive.voice.startListening()
     }
 
     /** Returns false if the system refused (e.g. microphone type not allowed right now). */
     private fun startAsForeground(source: DriveSource, mic: Boolean): Boolean = try {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(mic), fgsTypes(Build.VERSION.SDK_INT, source, mic))
+        hasMic = mic
         Log.d(TAG, "foreground source=$source mic=$mic")
         true
     } catch (e: Exception) {
@@ -68,9 +98,14 @@ class DriveModeService : Service() {
         false
     }
 
-    /** Microphone type only with RECORD_AUDIO granted and the app in front. Never asks (rule 6). */
-    private fun micAllowed(): Boolean {
+    /**
+     * Microphone type only with RECORD_AUDIO granted and the app in front, or right after a
+     * steering-wheel press ([userGesture]; the system decides, and startForeground falls back if
+     * it refuses). Never asks (rule 6).
+     */
+    private fun micAllowed(userGesture: Boolean): Boolean {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
+        if (userGesture) return true
         val info = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(info)
         return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
@@ -107,6 +142,7 @@ class DriveModeService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_TURN_OFF = "com.safedrive.action.DRIVE_MODE_OFF"
         private const val EXTRA_SOURCE = "source"
+        private const val EXTRA_FROM_BUTTON = "from_button"
 
         fun start(context: Context, source: DriveSource) {
             val intent = Intent(context, DriveModeService::class.java).putExtra(EXTRA_SOURCE, source.name)
@@ -114,6 +150,20 @@ class DriveModeService : Service() {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 Log.w(TAG, "start failed: ${e::class.simpleName}")
+            }
+        }
+
+        /** Steering-wheel press: (re)start the foreground with the microphone if allowed, then listen. */
+        fun listenFromButton(context: Context) {
+            val state = DriveModeController.state.value
+            if (!state.on) return
+            val intent = Intent(context, DriveModeService::class.java)
+                .putExtra(EXTRA_SOURCE, state.source.name)
+                .putExtra(EXTRA_FROM_BUTTON, true)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                Log.w(TAG, "button start failed: ${e::class.simpleName}")
             }
         }
 
