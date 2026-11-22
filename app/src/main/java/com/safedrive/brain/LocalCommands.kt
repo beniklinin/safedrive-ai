@@ -154,6 +154,10 @@ object LocalCommands {
 
         for (p in changePrefixes) {
             if (n.startsWith(p)) {
+                // A prefix ending in "ל" may be glued to the next word ("תשנה לבעוד שעה"), but the
+                // word "לא" right after the verb is a refusal, not "change to א…" (found by the
+                // property test: "תשנה לא זה" must cancel at "לשלוח?", not redraft).
+                if (p.endsWith("ל") && n.removePrefix(p.dropLast(1)).trim().split(' ').first() == "לא") continue
                 val rest = n.removePrefix(p).trim()
                 if (rest.isNotEmpty()) return Command.Change(rest)
             }

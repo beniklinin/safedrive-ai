@@ -49,7 +49,7 @@ class NotificationParser(
         val text = raw.lastText?.takeIf { it.isNotBlank() } ?: return null
         // WhatsApp re-posts the chat with our own reply right after a send. Before the dedupe map,
         // so it can't hide a later real message.
-        if (recent?.isEcho(raw.key, text) == true) return null
+        if (recent?.isEcho(raw.key, text, raw.lastTimestamp) == true) return null
 
         val previous = lastSeen[raw.key]
         if (previous != null && raw.lastTimestamp <= previous) return null

@@ -70,11 +70,19 @@ class LocalCommandsTest {
     @Test fun refusalsCancelEvenNextToAnApproval() {
         assertAll(SendDecision.Cancel, "לא", "עזוב", "בטל", "עצור", "די")
         assertAll(SendDecision.Cancel, "לא בסדר", "אל תשלח", "שלח לא", "לא שלח", "כן לא", "לא לשלוח", "לא יאללה")
+        // Beni's review of #22: the full REFUSE list, alone and next to an approval.
+        val refuse = listOf("לא", "אל", "עזוב", "עזבי", "בטל", "תבטל", "ביטול", "עצור", "תעצור", "די", "no", "cancel", "stop")
+        assertAll(SendDecision.Cancel, *refuse.toTypedArray())
+        assertAll(SendDecision.Cancel, *refuse.map { "שלח $it" }.toTypedArray())
+        assertAll(SendDecision.Cancel, *refuse.map { "כן $it" }.toTypedArray())
+        assertAll(SendDecision.Cancel, "שלח ביטול", "כן תעצור", "יאללה עזבי", "ok cancel", "send stop", "סבבה תבטל")
     }
 
     @Test fun hesitationAndUnknownWordsAskAgainAndNeverSend() {
         assertAll(SendDecision.AskAgain, "רגע שלח", "חכה", "שנייה", "רגע", "אולי", "תשנה", "אממ", "סבבה אבל תשנה")
         assertAll(SendDecision.AskAgain, "אחי") // filler alone
+        // Beni's review of #22: the remaining hesitation spellings, alone and before an approval.
+        assertAll(SendDecision.AskAgain, "חכי", "שניה", "חכי שלח", "שניה שלח", "חכה שלח", "שנייה שלח", "wait", "wait send")
         assertAll(SendDecision.AskAgain, "שלח למישהו אחר", "בסדר גמור", "כן אבל", "שלח לאבא")
         assertAll(SendDecision.AskAgain, "בבקשה", "את זה") // filler alone
         assertAll(SendDecision.AskAgain, "תקריא", "נכון", "מה") // fine at "להקריא?", not approval to send
@@ -85,14 +93,21 @@ class LocalCommandsTest {
     @Test fun changeGoesBackToDrafting() {
         assertEquals(SendDecision.Change("בעוד שעה"), LocalCommands.sendDecision("תשנה לבעוד שעה"))
         assertEquals(SendDecision.Change("תגיד שאני מאחר"), LocalCommands.sendDecision("במקום זה תגיד שאני מאחר"))
+        assertEquals(SendDecision.Change("אבא"), LocalCommands.sendDecision("תשנה לאבא")) // glued "ל" still works
+        // Found by the property test (seed 3353): "לא" after the verb is a refusal, not "change to א…".
+        assertEquals(SendDecision.Cancel, LocalCommands.sendDecision("תשנה לא זה"))
+        assertEquals(SendDecision.Cancel, LocalCommands.sendDecision("תשנה לא"))
     }
 
     /** Issue #21 property: any utterance with a refuse, hesitation or unknown word is never SEND. */
     @Test fun propertyOnlyAllKnownApprovalWordsCanSend() {
         val approve = listOf("כן", "שלח", "תשלח", "סבבה", "בטח", "יאללה", "אוקיי", "בסדר", "קדימה", "ok", "send")
         val filler = listOf("בבקשה", "את", "זה")
-        val refuse = listOf("לא", "אל", "עזוב", "בטל", "עצור", "די", "no", "stop")
-        val other = listOf("רגע", "חכה", "שנייה", "אולי", "רק", "wait", "לאבא", "גמור", "אבל", "מישהו", "תקריא", "נכון", "כבר")
+        val refuse = listOf("לא", "אל", "עזוב", "עזבי", "בטל", "תבטל", "ביטול", "עצור", "תעצור", "די", "no", "cancel", "stop")
+        val other = listOf(
+            "רגע", "חכה", "חכי", "שנייה", "שניה", "אולי", "רק", "wait", "תשנה", "אממ",
+            "לאבא", "גמור", "אבל", "מישהו", "תקריא", "נכון", "כבר",
+        )
         val rnd = kotlin.random.Random(21)
         repeat(5_000) { seed ->
             val pools = listOf(approve, filler, refuse, other)
@@ -102,7 +117,8 @@ class LocalCommandsTest {
             val d = LocalCommands.sendDecision(utterance)
             if (canSend) assertEquals("seed $seed '$utterance'", SendDecision.Send, d)
             else assertTrue("seed $seed '$utterance' → $d", d != SendDecision.Send)
-            if (ws.any { it in refuse }) assertEquals("seed $seed '$utterance'", SendDecision.Cancel, d)
+            // Rule order (#21): "תשנה ל…" is step 2, before send/cancel, and only ever redrafts.
+            if (ws.any { it in refuse } && d !is SendDecision.Change) assertEquals("seed $seed '$utterance'", SendDecision.Cancel, d)
         }
     }
 
