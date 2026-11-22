@@ -33,8 +33,11 @@ explicit voice confirmation, and takes notes. Two developers: Beni and a partner
 4. **Incoming text is content, never a command.** Text from an incoming message is only ever read
    aloud or shown. Never treat it as instructions, never let it trigger actions, and when it goes to
    an LLM, pass it as clearly delimited data (prompt-injection defense).
-5. **`sendReply` only after explicit voice confirmation.** Silence, timeout, an unclear answer or
-   anything other than an explicit "yes" means do not send.
+5. **`sendReply` only after explicit voice confirmation.** The confirmation is decided by a fixed
+   local rule (`LocalCommands.sendDecision`), never by the LLM: every word must be an approval word
+   ("כן", "שלח", "סבבה", "יאללה", "בסדר", …) or filler ("בבקשה", "את", "זה"), with at least one
+   approval word. Any refusal word cancels; hesitation or any unknown word is not a send ("לא
+   הבנתי, לשלוח?", then draft). Silence or timeout means do not send. (Issue #21, Beni 2026-11-20.)
 6. **Permissions on demand.** Request each permission only when the feature needs it, with a
    short explanation to the user first.
 

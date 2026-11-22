@@ -58,10 +58,18 @@ class ProxyAiClient(
             put("isGroup", msg.isGroup)
         }).text()
 
+    /** ~3 s budget (issue #21): a slow answer is worth less than asking the driver again. */
+    private val answerHttp: OkHttpClient by lazy { http.newBuilder().callTimeout(ANSWER_TIMEOUT_S, TimeUnit.SECONDS).build() }
+
+    override suspend fun answer(utterance: String, question: Question): OfferAnswer {
+        val res = post("answer", utterance, buildJsonObject { put("question", question.wire) }, answerHttp)
+        return OfferAnswer.fromWire(res["answer"]?.jsonPrimitive?.contentOrNull)
+    }
+
     private fun JsonObject.text(): String =
         this["text"]?.jsonPrimitive?.contentOrNull ?: throw IOException("proxy response has no text")
 
-    private suspend fun post(task: String, input: String, context: JsonObject): JsonObject =
+    private suspend fun post(task: String, input: String, context: JsonObject, client: OkHttpClient = http): JsonObject =
         withContext(Dispatchers.IO) {
             if (url.isBlank()) throw IOException("safedrive.proxyUrl not configured")
             val body = buildJsonObject {
@@ -76,10 +84,14 @@ class ProxyAiClient(
                 .header("x-safedrive-secret", secret)
                 .build()
 
-            http.newCall(request).execute().use { resp ->
+            client.newCall(request).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) throw IOException("proxy ${resp.code}") // no body: errors end up in the log
                 json.parseToJsonElement(text).jsonObject
             }
         }
+
+    private companion object {
+        const val ANSWER_TIMEOUT_S = 3L
+    }
 }

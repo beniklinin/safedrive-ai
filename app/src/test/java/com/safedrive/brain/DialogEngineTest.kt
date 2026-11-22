@@ -36,6 +36,14 @@ class DialogEngineTest {
         val intentCalls = mutableListOf<String>()
         val draftInstructions = mutableListOf<String>()
         var summarizeCalls = 0
+        var answerResult = OfferAnswer.UNCLEAR
+        val answerCalls = mutableListOf<Pair<String, Question>>()
+
+        override suspend fun answer(utterance: String, question: Question): OfferAnswer {
+            if (offline) throw IOException("offline")
+            answerCalls += utterance to question
+            return answerResult
+        }
 
         override suspend fun intent(utterance: String, dictation: Boolean): IntentResult {
             if (offline) throw IOException("offline")
@@ -78,7 +86,7 @@ class DialogEngineTest {
         val r = Rig("כן", "תגיד לה שבעוד חצי שעה", "שלח")
         r.engine.handleIncoming(mom)
         assertEquals(listOf("wa-1" to "draft:תגיד לה שבעוד חצי שעה"), r.sent)
-        assertTrue(r.speaker.said.any { it.contains("התשובה לאמא") }) // read-back names the recipient
+        assertTrue(r.speaker.said.any { it.startsWith("לשלוח לאמא:") && it.contains("draft:") }) // names recipient + content
         assertTrue(r.speaker.said.contains("נשלח."))
     }
 
@@ -111,14 +119,94 @@ class DialogEngineTest {
         assertEquals(1, r.stores.drafts.size) // silence after "לא הבנתי" → draft
     }
 
-    // Beni (2026-11-20, urgent): soft Yes words at "לשלוח?" must not send.
-    @Test fun softYesAtConfirmNeverSends() = runTest {
-        for (soft in listOf("תקריא", "יאללה", "בסדר", "נכון", "אוקיי")) {
-            val r = Rig("כן", "תגיד לה שאני בדרך", soft, null)
+    // ---------------------------------------------------------------- issue #21 (Beni's product decision)
+
+    @Test fun naturalApprovalSendsOnce() = runTest {
+        for (ok in listOf("סבבה", "יאללה תשלח", "בסדר", "שלח את זה בבקשה")) {
+            val r = Rig("כן", "תגיד לה שאני בדרך", ok)
             r.engine.handleIncoming(mom)
-            assertTrue("'$soft' sent: ${r.sent}", r.sent.isEmpty())
-            assertEquals(soft, 1, r.stores.drafts.size) // unclear, then silence → kept as a draft
+            assertEquals(ok, listOf("wa-1" to "draft:תגיד לה שאני בדרך"), r.sent)
         }
+    }
+
+    @Test fun refusalNextToAnApprovalCancels() = runTest {
+        for (no in listOf("לא בסדר", "אל תשלח", "כן לא", "לא לשלוח", "לא יאללה", "בטל")) {
+            val r = Rig("כן", "תגיד לה שאני בדרך", no)
+            r.engine.handleIncoming(mom)
+            assertTrue(no, r.sent.isEmpty())
+            assertTrue(no, r.speaker.said.contains("בוטל, לא נשלח."))
+            assertTrue(no, r.stores.drafts.isEmpty())
+        }
+    }
+
+    @Test fun hesitationReasksThenSendsOnAClearApproval() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "רגע שלח", "שלח")
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.speaker.said.count { it == "לא הבנתי, לשלוח?" })
+        assertEquals(1, r.sent.size)
+    }
+
+    // Beni's must-not-send list through the whole dialog (each then silence → draft or cancel, never sent).
+    @Test fun beniMustNeverSendInTheDialog() = runTest {
+        for (u in listOf("לא בסדר", "רגע שלח", "שלח למישהו אחר", "סבבה אבל תשנה", "לא יאללה")) {
+            val r = Rig("כן", "תגיד לה שאני בדרך", u, null)
+            r.engine.handleIncoming(mom)
+            assertTrue("'$u' sent: ${r.sent}", r.sent.isEmpty())
+        }
+    }
+
+    @Test fun replyOfferNoMovesOnWithoutDrafting() = runTest {
+        for (no in listOf("זהו", "תמשיך")) {
+            val r = Rig("כן", no)
+            r.engine.handleIncoming(mom)
+            assertTrue(no, r.ai.draftInstructions.isEmpty())
+            assertTrue(no, r.ai.answerCalls.isEmpty()) // local list, no model call
+        }
+    }
+
+    @Test fun twoReasksAtMostThenDraft() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "רגע", "שלח לאבא", "אולי")
+        r.engine.handleIncoming(mom)
+        assertEquals(2, r.speaker.said.count { it == "לא הבנתי, לשלוח?" })
+        assertTrue(r.sent.isEmpty())
+        assertEquals(1, r.stores.drafts.size)
+    }
+
+    @Test fun offerYesFromTheLocalListNeedsNoModel() = runTest {
+        val r = Rig("סבבה", null)
+        r.engine.handleIncoming(mom)
+        assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
+        assertTrue(r.ai.answerCalls.isEmpty())
+    }
+
+    @Test fun offerLaterKeepsItUnread() = runTest {
+        val r = Rig("אחר כך")
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.engine.pendingCount)
+        assertTrue(r.speaker.said.contains("בסדר, אקריא אחר כך."))
+    }
+
+    @Test fun unlistedAnswerAsksTheModel() = runTest {
+        val r = Rig("נו תקריא כבר מה הוא רוצה", null)
+        r.ai.answerResult = OfferAnswer.YES
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf("נו תקריא כבר מה הוא רוצה" to Question.READ), r.ai.answerCalls)
+        assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
+    }
+
+    @Test fun modelUnavailableMeansUnreadAndQuiet() = runTest {
+        val r = Rig("נו תקריא כבר מה הוא רוצה")
+        r.ai.offline = true
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.engine.pendingCount)
+        assertTrue(r.speaker.said.none { it.contains("מתי אתה מגיע?") || it.startsWith("בסדר") })
+    }
+
+    @Test fun replyInstructionAtLanatIsStillTheInstruction() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.engine.handleIncoming(mom) // the model says unclear for it (FakeAi default)
+        assertEquals(listOf("תגיד לה שאני בדרך"), r.ai.draftInstructions)
+        assertEquals(listOf("תגיד לה שאני בדרך" to Question.REPLY), r.ai.answerCalls)
     }
 
     @Test fun threeMisunderstandingsAtConfirmSaveDraftWithoutSending() = runTest {

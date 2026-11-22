@@ -41,6 +41,11 @@ class SecurityTest {
 
     private class EchoAi : AiClient {
         val intentInputs = mutableListOf<String>()
+        val answerInputs = mutableListOf<String>()
+        override suspend fun answer(utterance: String, question: Question): OfferAnswer {
+            answerInputs += utterance
+            return OfferAnswer.YES
+        }
         override suspend fun intent(utterance: String, dictation: Boolean): IntentResult {
             intentInputs += utterance
             return IntentResult(Intents.REPLY, text = utterance, confidence = 0.95)
@@ -74,7 +79,7 @@ class SecurityTest {
             // …so if something was sent, the answer right after the last read-back must be approving.
             if (sender.sent.isNotEmpty()) {
                 val last = ears.heard.last()
-                assertTrue("seed $seed sent after '$last'", LocalCommands.matchConfirmation(last) in setOf(Command.Yes, Command.Send))
+                assertTrue("seed $seed sent after '$last'", LocalCommands.sendDecision(last) == SendDecision.Send)
             }
         }
     }
@@ -114,6 +119,18 @@ class SecurityTest {
         val forbidden = listOf(secretText, "4711", "דנה", driverWords, "טיוטה")
         for (line in logged) for (word in forbidden) assertTrue("log leaked '$word': $line", word !in line)
         assertTrue("transcript still shows the dialog on screen", shown.any { secretText in it })
+    }
+
+    /** Issue #21 + rule 4: the free-answer model only ever sees what the DRIVER said, never the message. */
+    @Test fun messageTextNeverReachesTheAnswerModel() = runTest {
+        for ((i, text) in hostileTexts.withIndex()) {
+            val ai = EchoAi()
+            // Unlisted answers force the model path at both "להקריא?" and "לענות?".
+            val ears = RandomEars(Random(i), listOf(null), prefix = listOf("נו תקריא כבר", "אולי נענה לו"))
+            engine(ears, TestSender(), ai).handleIncoming(message(id = "m$i", text = text))
+            assertEquals(listOf("נו תקריא כבר", "אולי נענה לו"), ai.answerInputs)
+            assertTrue(ai.answerInputs.none { it == text })
+        }
     }
 
     @Test fun messageTextNeverReachesIntentParsing() = runTest {

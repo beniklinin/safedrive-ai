@@ -38,4 +38,11 @@ interface AiClient {
 
     /** 1-2 spoken sentences for messages over 40 words. */
     suspend fun summarize(msg: IncomingMessage): String
+
+    /**
+     * The driver's free answer to "להקריא?" / "לענות?" when the local lists didn't match (issue #21).
+     * Gets ONLY the driver's words and the question, never the incoming message (rule 4). Never
+     * used for "לשלוח?". Default: UNCLEAR (offline / not implemented).
+     */
+    suspend fun answer(utterance: String, question: Question): OfferAnswer = OfferAnswer.UNCLEAR
 }

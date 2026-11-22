@@ -1,5 +1,5 @@
 // SafeDrive proxy — plain node:http, Railway-ready (listens on $PORT, GET /health).
-//   POST /ai  {task: "intent"|"draft"|"summarize", input: string, context?: object}
+//   POST /ai  {task: "intent"|"draft"|"summarize"|"answer", input: string, context?: object}
 //   header    x-safedrive-secret: $SAFEDRIVE_SHARED_SECRET
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
