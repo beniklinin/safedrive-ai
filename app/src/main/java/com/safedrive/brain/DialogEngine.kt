@@ -6,6 +6,9 @@ import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
 import java.time.LocalDateTime
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The conversation logic (spec sections 2.6, 2.7, 3, 7). Pure Kotlin, no Android, so it is unit-testable.
@@ -35,6 +38,7 @@ class DialogEngine(
         val commandMs: Long = 6_000,
         val confirmMs: Long = 8_000,        // spec 2.6: no answer within 8 s → draft, not sent
         val dictationStartMs: Long = 8_000, // the note itself may then run up to 3 min (spec 2.7)
+        val slowHintMs: Long = 3_000,       // waiting on the network this long → "רגע, הקליטה איטית."
     )
 
     companion object {
@@ -72,6 +76,10 @@ class DialogEngine(
                 speak("בסדר, אקריא אחר כך.")
             }
             OfferAnswer.UNCLEAR -> pending.addLast(msg) // keep it unread, stay quiet
+            null -> { // no reception: say so, never just go silent
+                pending.addLast(msg)
+                speak("אין קליטה כרגע. אקריא אחר כך.")
+            }
         }
     }
 
@@ -213,7 +221,9 @@ class DialogEngine(
                     listen(ListenMode.DICTATION, timeouts.dictationStartMs) ?: return true
                 }
                 OfferAnswer.NO -> return true
-                OfferAnswer.UNCLEAR -> answer // free text such as "תגיד לה שבעוד חצי שעה"
+                // Free text such as "תגיד לה שבעוד חצי שעה". Offline (null): the same; the draft then
+                // falls back to the driver's own words and still needs an explicit approval.
+                OfferAnswer.UNCLEAR, null -> answer
             }
         }
         confirmAndSend(msg, instruction)
@@ -223,10 +233,10 @@ class DialogEngine(
     /**
      * Answer to "להקריא?" / "לענות?" (issue #21): the local lists first (no network), else the
      * backend's `answer` task with ONLY the driver's words and the question, never the message
-     * (rule 4). Timeout / offline → UNCLEAR. No send is ever decided here.
+     * (rule 4). null = the model was unreachable (no reception / timeout). No send is ever decided here.
      */
-    private suspend fun offer(heard: String, question: Question): OfferAnswer =
-        LocalCommands.offerAnswer(heard, question) ?: (think { ai.answer(heard, question) } ?: OfferAnswer.UNCLEAR)
+    private suspend fun offer(heard: String, question: Question): OfferAnswer? =
+        LocalCommands.offerAnswer(heard, question) ?: think { ai.answer(heard, question) }
 
     private suspend fun confirmAndSend(msg: IncomingMessage, instruction: String) {
         val draft = composeDraft(msg, instruction) ?: return
@@ -427,7 +437,11 @@ class DialogEngine(
 
     // ---------------------------------------------------------------- I/O with state reporting
 
+    /** Said "no reception" in this dialog already: don't repeat it at every question. */
+    private var toldNoSignal = false
+
     private suspend fun session(block: suspend () -> Unit) {
+        toldNoSignal = false
         try {
             block()
         } finally {
@@ -445,22 +459,44 @@ class DialogEngine(
 
     private suspend fun listen(mode: ListenMode, timeoutMs: Long): String? {
         state.onStateChange(VoiceState.LISTENING)
-        val heard = ears.listen(mode, timeoutMs)?.trim()?.takeIf { it.isNotEmpty() }
+        val heard = try {
+            ears.listen(mode, timeoutMs)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: SpeechUnavailableException) {
+            log.log("📵 speech recognition unavailable")
+            if (!toldNoSignal) {
+                toldNoSignal = true
+                speak("אין קליטה כרגע, אני לא שומעת אותך. נסה שוב בעוד רגע.")
+            }
+            null // like silence: never approves anything (rule 5)
+        }
         log.log(if (heard == null) "🎤 silence" else "🎤 heard (${heard.length} chars)")
         transcript.line("🎤 ${heard ?: "(שקט)"}")
         return heard
     }
 
-    private suspend fun <T> think(block: suspend () -> T): T? {
+    private suspend fun <T> think(block: suspend () -> T): T? = coroutineScope {
         state.onStateChange(VoiceState.THINKING)
-        return try {
+        // Weak reception: after slowHintMs say one short line instead of a long silence. If it has
+        // started, let it finish (no cut-off words); if not, cancel it.
+        var hintStarted = false
+        val hint = launch {
+            delay(timeouts.slowHintMs)
+            hintStarted = true
+            log.log("🐢 slow network")
+            speaker.say("רגע, הקליטה איטית.")
+        }
+        val result = try {
             block()
         } catch (e: CancellationException) {
+            hint.cancel()
             throw e
         } catch (e: Exception) {
             // Type only: messages (e.g. kotlinx.serialization) can quote the proxy's reply (rule 1).
             log.log("⚠️ AI: ${e::class.simpleName}")
             null
         }
+        if (hintStarted) hint.join() else hint.cancel()
+        state.onStateChange(VoiceState.THINKING)
+        result
     }
 }

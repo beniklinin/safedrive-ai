@@ -33,6 +33,7 @@ class DialogEngineTest {
     private class FakeAi : AiClient {
         var intentResult = IntentResult(Intents.UNKNOWN)
         var offline = false
+        var delayMs = 0L // simulated slow network for every call
         val intentCalls = mutableListOf<String>()
         val draftInstructions = mutableListOf<String>()
         var summarizeCalls = 0
@@ -52,6 +53,7 @@ class DialogEngineTest {
         }
 
         override suspend fun draftReply(msg: IncomingMessage, instruction: String): String {
+            kotlinx.coroutines.delay(delayMs)
             if (offline) throw IOException("offline")
             draftInstructions += instruction
             return "draft:$instruction"
@@ -194,12 +196,76 @@ class DialogEngineTest {
         assertTrue(r.speaker.said.contains("מתי אתה מגיע?"))
     }
 
-    @Test fun modelUnavailableMeansUnreadAndQuiet() = runTest {
+    @Test fun modelUnavailableAtReadOfferSaysSoAndKeepsItUnread() = runTest {
         val r = Rig("נו תקריא כבר מה הוא רוצה")
         r.ai.offline = true
         r.engine.handleIncoming(mom)
         assertEquals(1, r.engine.pendingCount)
-        assertTrue(r.speaker.said.none { it.contains("מתי אתה מגיע?") || it.startsWith("בסדר") })
+        assertTrue(r.speaker.said.contains("אין קליטה כרגע. אקריא אחר כך."))
+        assertTrue(r.speaker.said.none { it.contains("מתי אתה מגיע?") })
+    }
+
+    @Test fun modelSaysUnclearAtReadOfferStaysQuiet() = runTest {
+        val r = Rig("נו תקריא כבר מה הוא רוצה") // FakeAi answers UNCLEAR
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.engine.pendingCount)
+        assertTrue(r.speaker.said.none { it.startsWith("אין קליטה") || it.contains("מתי אתה מגיע?") })
+    }
+
+    // ------------------------------------------------------------ no reception (Beni, 2026-11-20)
+
+    /** Ears that answer [answers] in order, then report "recognition unavailable" for every listen. */
+    private class LosingSignalEars(private vararg val answers: String) : Ears {
+        var calls = 0
+        override suspend fun listen(mode: ListenMode, timeoutMs: Long): String? =
+            if (calls < answers.size) answers[calls++] else { calls++; throw SpeechUnavailableException() }
+    }
+
+    private fun rigWith(ears: Ears, ai: FakeAi = FakeAi(), sender: TestSender = TestSender(), stores: InMemoryStores = InMemoryStores(), speaker: FakeSpeaker = FakeSpeaker()) =
+        DialogEngine(speaker, ears, ai, { sender }, stores, stores, StateListener { })
+
+    @Test fun noReceptionAtReadOfferIsSaidAndTheMessageWaits() = runTest {
+        val speaker = FakeSpeaker()
+        val engine = rigWith(LosingSignalEars(), speaker = speaker)
+        engine.handleIncoming(mom)
+        assertEquals(1, speaker.said.count { it.startsWith("אין קליטה כרגע, אני לא שומעת אותך") })
+        assertEquals(1, engine.pendingCount)
+    }
+
+    @Test fun losingReceptionAtConfirmNeverSendsAndKeepsADraft() = runTest {
+        val speaker = FakeSpeaker()
+        val sender = TestSender()
+        val stores = InMemoryStores()
+        val engine = rigWith(LosingSignalEars("כן", "תגיד לה שאני בדרך"), sender = sender, stores = stores, speaker = speaker)
+        engine.handleIncoming(mom)
+        assertTrue(sender.sent.isEmpty())
+        assertEquals(1, stores.drafts.size)
+        assertEquals("said once per dialog", 1, speaker.said.count { it.startsWith("אין קליטה כרגע, אני לא שומעת אותך") })
+    }
+
+    @Test fun noReceptionIsSaidOnlyOncePerDialog() = runTest {
+        val speaker = FakeSpeaker()
+        val engine = rigWith(LosingSignalEars("תקריא"), speaker = speaker)
+        engine.enqueue(message(id = "a", text = "ראשונה", timestamp = 1))
+        engine.enqueue(message(id = "b", text = "שנייה", timestamp = 2))
+        engine.handleUserTurn() // reads both; "רוצה לענות?" fails to listen after each
+        assertTrue(speaker.said.contains("ראשונה") && speaker.said.contains("שנייה"))
+        assertEquals(1, speaker.said.count { it.startsWith("אין קליטה כרגע, אני לא שומעת אותך") })
+    }
+
+    @Test fun slowNetworkGetsOneShortHintInsteadOfSilence() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.ai.delayMs = 5_000
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.speaker.said.count { it == "רגע, הקליטה איטית." })
+        assertEquals(1, r.sent.size) // and the flow still completes
+    }
+
+    @Test fun fastNetworkNeedsNoHint() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.ai.delayMs = 1_000
+        r.engine.handleIncoming(mom)
+        assertTrue(r.speaker.said.none { it == "רגע, הקליטה איטית." })
     }
 
     @Test fun replyInstructionAtLanatIsStillTheInstruction() = runTest {

@@ -24,8 +24,15 @@ interface Speaker {
  * speech / timeout (silence never approves anything).
  */
 interface Ears {
+    /** @throws SpeechUnavailableException when recognition itself is down (no network for STT). */
     suspend fun listen(mode: ListenMode, timeoutMs: Long): String?
 }
+
+/**
+ * Speech recognition can't work right now (e.g. no reception in the car: the recognizer needs the
+ * network for Hebrew). Different from silence: the driver should hear why nothing happens.
+ */
+class SpeechUnavailableException : java.io.IOException("speech recognition unavailable")
 
 /** A reply that was composed but not sent. In memory only (security rule 1). */
 data class Draft(val messageId: String, val recipient: String, val text: String, val savedAt: Long)

@@ -28,7 +28,7 @@ class ProxyAiClient(
     private val driverGender: String = "male",
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
-        .callTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS) // a driver won't wait longer; the engine says "רגע..." after 3 s
         .build(),
 ) : AiClient {
 
