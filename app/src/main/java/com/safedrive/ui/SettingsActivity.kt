@@ -1,6 +1,8 @@
 package com.safedrive.ui
 
+import android.app.ActivityManager
 import android.os.Bundle
+import android.util.Log
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -120,6 +122,16 @@ class SettingsActivity : ComponentActivity() {
     /** Deletes everything saved, then ends the process so nothing held in memory survives either. */
     private fun wipeAndExit() {
         DriveModeController.wipeAll(this)
+        // Like "clear data" in Android settings: every file (also the partner's records.json and
+        // anything added later), preferences, notifications and granted permissions; the system
+        // then ends the app. No dependency on anyone's file names, no contract change.
+        val cleared = runCatching { getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true }
+            .getOrDefault(false)
+        Log.d("SafeDriveSettings", "wipe: system=$cleared")
+        if (cleared) return
+        // Fallback: delete our private files ourselves, then end the process.
+        filesDir.listFiles()?.forEach { it.deleteRecursively() }
+        cacheDir.listFiles()?.forEach { it.deleteRecursively() }
         finishAffinity()
         Process.killProcess(Process.myPid())
     }
@@ -175,7 +187,7 @@ fun SettingsContent(
             HintText("• מה שאמרת, כטקסט, עובר לשרת שלנו ומשם לספק ה-AI כשצריך להבין בקשה שאינה פקודה פשוטה.")
             HintText("• כשמבקשים לסכם הודעה או לנסח תשובה, הטקסט שלה ושם השולח עוברים לשרת שלנו ומשם לספק ה-AI. ההקראה עצמה נעשית בטלפון.")
             HintText("• השרת שלנו לא שומר שום הודעה ושום הקלטה.")
-            HintText("• בטלפון נשמרים רק הרכב שבחרת וההגדרות. פתקים נשמרים רק בזיכרון ונמחקים כשהאפליקציה נסגרת.")
+            HintText("• בטלפון נשמרים רק הרכב שבחרת, ההגדרות, והרשומות שהכתבת (פתקים, תזכורות, משימות). הודעות שמגיעות אליך לא נשמרות.")
             if (missing.isEmpty()) {
                 Text("כל ההרשאות מאושרות.  ✓", style = MaterialTheme.typography.bodyLarge, color = Night.Accent)
             }
@@ -198,7 +210,7 @@ fun WipeDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         title = { Text("למחוק את כל הנתונים?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
-                "יימחקו הרכב, ההגדרות, הפתקים והטיוטות, ומצב הנהיגה ייכבה. האפליקציה תיסגר, ובפתיחה הבאה תתחיל מההתחלה.",
+                "יימחקו הרכב, ההגדרות והרשומות שהכתבת (פתקים, תזכורות, משימות), וההרשאות שאישרת יבוטלו. מצב הנהיגה ייכבה והאפליקציה תיסגר. בפתיחה הבאה תתחיל מההתחלה.",
                 style = MaterialTheme.typography.bodyLarge,
             )
         },

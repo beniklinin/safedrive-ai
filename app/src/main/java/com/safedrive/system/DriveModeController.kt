@@ -126,9 +126,9 @@ object DriveModeController {
     }
 
     /**
-     * "Delete all data" (settings): Drive Mode off, alarm cancelled, every saved setting and the car
-     * deleted. Things held only in memory (notes, drafts, the message queue) go when the caller ends
-     * the process right after this.
+     * "Delete all data" (settings): Drive Mode off, the timer alarm cancelled, every saved setting
+     * and the car deleted. The caller then clears the rest of the app's data (records, files,
+     * permissions) through the system and the process ends, so nothing in memory survives either.
      */
     fun wipeAll(context: Context) {
         val s = init(context)
