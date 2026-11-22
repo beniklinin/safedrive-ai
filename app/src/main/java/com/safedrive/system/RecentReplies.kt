@@ -11,7 +11,8 @@ class RecentReplies(
     private val maxEntries: Int = 50,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private class Sent(val key: String, val hash: Int, val at: Long)
+    /** [echoPostTime]: the notification time that matched this reply, once WhatsApp re-posted it. */
+    private class Sent(val key: String, val hash: Int, val at: Long, var echoPostTime: Long? = null)
 
     private val sent = ArrayDeque<Sent>()
 
@@ -22,11 +23,21 @@ class RecentReplies(
         while (sent.size > maxEntries) sent.removeFirst()
     }
 
+    /**
+     * Whether this post is WhatsApp re-posting our reply. Each recorded reply matches one post
+     * ([postTime] = the message's timestamp): repeats of that same post are still the echo, but the
+     * same words at another time are a real message, so a contact who answers our "בסדר" with
+     * their own "בסדר" is not dropped (review of #17).
+     */
     @Synchronized
-    fun isEcho(notificationKey: String, text: String): Boolean {
+    fun isEcho(notificationKey: String, text: String, postTime: Long): Boolean {
         purge()
         val hash = text.trim().hashCode()
-        return sent.any { it.key == notificationKey && it.hash == hash }
+        val mine = sent.filter { it.key == notificationKey && it.hash == hash }
+        if (mine.any { it.echoPostTime == postTime }) return true // the same re-post again
+        val fresh = mine.firstOrNull { it.echoPostTime == null } ?: return false
+        fresh.echoPostTime = postTime
+        return true
     }
 
     private fun purge() {
