@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): one shape, tinted by the system. The dashes are left out: in a
+     single-color icon they would vanish into the stroke. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Logo "S road inside D", drawn in a 64x64 box, scaled 66/64 and centered in the 66dp safe zone
+         (21dp margin on each side of the 108dp canvas). -->
+    <group
+        android:scaleX="1.03125"
+        android:scaleY="1.03125"
+        android:translateX="21"
+        android:translateY="21">
+        <path
+            android:name="d"
+            android:pathData="M14 11v42h15c14 0 23-8.5 23-21S43 11 29 11z"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:name="s"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
