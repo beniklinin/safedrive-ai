@@ -10,6 +10,7 @@ import com.safedrive.brain.ProxyAiClient
 import com.safedrive.brain.StateRelay
 import com.safedrive.brain.Transcript
 import com.safedrive.brain.records.Records
+import com.safedrive.voice.reminders.ReminderScheduler
 import com.safedrive.brain.VoiceController
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.SafeDrive
@@ -54,6 +55,7 @@ object VoiceBrainInstaller {
         val controller = build(context, { SafeDrive.sender }, log, transcript).controller
         SafeDrive.brain = controller
         SafeDrive.voice = controller
+        ReminderScheduler.start(context) // dictated reminders ring at their time (#28)
         installed = controller
         return controller
     }
