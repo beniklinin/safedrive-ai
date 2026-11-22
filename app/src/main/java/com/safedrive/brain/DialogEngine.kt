@@ -88,6 +88,7 @@ class DialogEngine(
         // model, not be taken as Yes by its first word (Beni's e2e test, issue #14).
         when (LocalCommands.matchIdle(first)) {
             Command.Dictate -> return dictate()
+            Command.SendDraft -> return sendLastDraft()
             Command.Stop, Command.Cancel, Command.No, Command.Skip -> return
             Command.Repeat -> {
                 lastSpoken?.let { speak(it) }
@@ -144,6 +145,7 @@ class DialogEngine(
             }
             Intents.NOTE, Intents.REMINDER, Intents.TASK, Intents.TRIP_LOG -> confirmRecord(r)
             Intents.DND -> speak("מצב אל תפריע יגיע בגרסה הבאה.")
+            Intents.SEND_DRAFT -> sendLastDraft()
             else -> speak("לא הבנתי.")
         }
     }
@@ -227,16 +229,40 @@ class DialogEngine(
         LocalCommands.offerAnswer(heard, question) ?: (think { ai.answer(heard, question) } ?: OfferAnswer.UNCLEAR)
 
     private suspend fun confirmAndSend(msg: IncomingMessage, instruction: String) {
-        var draft = composeDraft(msg, instruction) ?: return
+        val draft = composeDraft(msg, instruction) ?: return
+        confirmDraft(msg.id, msg.sender, draft, fromSaved = false) { composeDraft(msg, it) }
+    }
+
+    /** Issue #25: "תשלח את הטיוטה" → the newest saved reply draft, through the same "לשלוח?" rule. */
+    private suspend fun sendLastDraft() {
+        val d = drafts.latestReplyDraft() ?: return speak("אין טיוטה שמורה.")
+        // The message itself is no longer in memory, so "תשנה ל…" uses the driver's own words.
+        confirmDraft(d.messageId, d.recipient, d.text, fromSaved = true) { it.trim().takeIf(String::isNotEmpty) }
+    }
+
+    /**
+     * The "לשלוח?" loop (security rule 5) for a fresh reply or a saved draft ([fromSaved]). The send
+     * is decided only by LocalCommands.sendDecision, never the LLM. A saved draft is never deleted
+     * unless it was actually sent.
+     */
+    private suspend fun confirmDraft(
+        messageId: String,
+        recipient: String,
+        firstDraft: String,
+        fromSaved: Boolean,
+        redraft: suspend (instruction: String) -> String?,
+    ) {
+        var draft = firstDraft
         var misses = 0
         var readBack = true
+        val kept = if (fromSaved) "הטיוטה נשארת שמורה." else "שמרתי כטיוטה ולא שלחתי."
         while (true) {
             // Spec risk table: the read-back names the recipient AND the content.
-            speak(if (readBack) "לשלוח ל${msg.sender}: \"$draft\"?" else "לא הבנתי, לשלוח?")
+            speak(if (readBack) "לשלוח ל$recipient: \"$draft\"?" else "לא הבנתי, לשלוח?")
             val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
             if (answer == null) {
-                drafts.saveDraft(msg.id, draft)
-                speak("לא שמעתי אישור. שמרתי כטיוטה ולא שלחתי.")
+                drafts.saveDraft(messageId, draft, recipient)
+                speak("לא שמעתי אישור. $kept")
                 return
             }
             if (LocalCommands.matchIdle(answer) == Command.Repeat) { // "תחזור": hear the draft again
@@ -247,28 +273,30 @@ class DialogEngine(
             when (val decision = LocalCommands.sendDecision(answer)) {
                 SendDecision.Send -> {
                     // The only send in the app. false = the system part could not send (e.g. no RemoteInput).
-                    if (sender().sendReply(msg.id, draft)) {
+                    if (sender().sendReply(messageId, draft)) {
+                        drafts.removeDraft(messageId)
                         speak("נשלח.")
                     } else {
-                        drafts.saveDraft(msg.id, draft)
-                        speak("השליחה נכשלה. שמרתי כטיוטה.")
+                        drafts.saveDraft(messageId, draft, recipient)
+                        speak(if (fromSaved) "אי אפשר לשלוח את הטיוטה הזו יותר. היא נשארת שמורה." else "השליחה נכשלה. שמרתי כטיוטה.")
                     }
                     return
                 }
                 is SendDecision.Change -> {
-                    draft = composeDraft(msg, decision.instruction) ?: return
+                    draft = redraft(decision.instruction) ?: return
                     misses = 0
                     readBack = true
                 }
                 SendDecision.Cancel -> {
-                    speak("בוטל, לא נשלח.")
+                    if (fromSaved) drafts.saveDraft(messageId, draft, recipient) // refusal never deletes it
+                    speak(if (fromSaved) "בסדר, לא נשלח. הטיוטה נשארת שמורה." else "בוטל, לא נשלח.")
                     return
                 }
                 SendDecision.AskAgain -> { // hesitation or unknown words: never a send
                     misses++
                     if (misses >= MAX_MISSES) {
-                        drafts.saveDraft(msg.id, draft)
-                        speak("לא הבנתי. שמרתי כטיוטה ולא שלחתי.")
+                        drafts.saveDraft(messageId, draft, recipient)
+                        speak("לא הבנתי. $kept")
                         return
                     }
                     readBack = false // "לא הבנתי, לשלוח?" (at most twice)

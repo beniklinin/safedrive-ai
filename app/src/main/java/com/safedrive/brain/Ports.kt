@@ -27,8 +27,17 @@ interface Ears {
     suspend fun listen(mode: ListenMode, timeoutMs: Long): String?
 }
 
+/** A reply that was composed but not sent. In memory only (security rule 1). */
+data class Draft(val messageId: String, val recipient: String, val text: String, val savedAt: Long)
+
 interface DraftStore {
-    fun saveDraft(messageId: String, text: String)
+    /** Saves (or replaces) the draft answering [messageId]. "new:<contact>" ids are new conversations. */
+    fun saveDraft(messageId: String, text: String, recipient: String = "")
+
+    /** Newest draft that answers a received message (not a "new:" conversation), or null. Issue #25. */
+    fun latestReplyDraft(): Draft? = null
+
+    fun removeDraft(messageId: String) {}
 }
 
 enum class RecordType { NOTE, REMINDER, TASK, TRIP_LOG }
@@ -57,12 +66,25 @@ fun interface Transcript {
 }
 
 /** Prototype storage. Room replaces this in the notes stage ("הרשומות שלי"). */
-class InMemoryStores : DraftStore, NoteStore {
+class InMemoryStores(private val now: () -> Long = System::currentTimeMillis) : DraftStore, NoteStore {
+    /** Every save, in order (id to text): what tests assert on. */
     val drafts = mutableListOf<Pair<String, String>>()
     val records = mutableListOf<Record>()
 
-    override fun saveDraft(messageId: String, text: String) {
+    /** The current draft per message id. */
+    private val current = LinkedHashMap<String, Draft>()
+
+    override fun saveDraft(messageId: String, text: String, recipient: String) {
         drafts += messageId to text
+        current.remove(messageId) // re-insert: newest last, also on equal timestamps
+        current[messageId] = Draft(messageId, recipient, text, now())
+    }
+
+    override fun latestReplyDraft(): Draft? =
+        current.values.filterNot { it.messageId.startsWith("new:") }.lastOrNull()
+
+    override fun removeDraft(messageId: String) {
+        current.remove(messageId)
     }
 
     override fun save(record: Record) {
