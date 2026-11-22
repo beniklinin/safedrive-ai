@@ -83,8 +83,12 @@ start it adds the type on the next `MainActivity.onResume` (`DriveModeService.re
 notification listener do this). It installs the real sender and the real voice + brain
 (`VoiceBrainInstaller.install`), then syncs the brain from the saved Drive Mode state. The brain
 starts "not driving", so it never talks in a parked car if a `driveMode` call went to the mock.
-`MainActivity` asks for `RECORD_AUDIO` (with an explanation) when Drive Mode is on or on the first
-talk tap; this moves to the permissions wizard later. `app/src/debug/` holds a debug-only reply test panel
+First run: `MainActivity` opens `ui/OnboardingActivity` (safety → permissions with a reason each →
+car → voice trial) until `SettingsStore.onboardingDone`. The microphone is asked there; if it is still
+missing, the first talk tap explains and asks once per visit. `Features.missing(PermissionState)`
+drives the red missing-permissions bar on the main screen; a refused permission turns off only its
+own feature. `ui/PermissionAsker` asks after the reason is shown and opens app settings once the
+system stops showing its dialog. `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
 
 ## Branches
