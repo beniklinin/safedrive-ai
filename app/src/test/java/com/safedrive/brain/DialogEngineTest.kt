@@ -403,6 +403,34 @@ class DialogEngineTest {
         assertTrue(r.speaker.said.any { it.contains("למחר ב-08:00") })
     }
 
+    // #28 / SPEC 2.7: only notes may be saved without an explicit yes.
+    @Test fun silenceSavesANoteButNotAReminder() = runTest {
+        val note = Rig("תרשום", "רעיון למבצע בחורף", null)
+        note.ai.intentResult = IntentResult(Intents.NOTE, text = "רעיון למבצע בחורף", confidence = 0.9)
+        note.engine.handleUserTurn()
+        assertEquals(listOf(Record(RecordType.NOTE, "רעיון למבצע בחורף", null)), note.stores.records)
+
+        for (type in listOf(Intents.REMINDER, Intents.TASK, Intents.TRIP_LOG)) {
+            val r = Rig("תרשום", "משהו", null)
+            r.ai.intentResult = IntentResult(type, text = "להתקשר לחשמלאי", time = "2026-11-23T08:00", confidence = 0.9)
+            r.engine.handleUserTurn()
+            assertTrue(type, r.stores.records.isEmpty())
+            assertTrue(type, r.speaker.said.contains("לא שמעתי אישור, לא שמרתי."))
+        }
+    }
+
+    @Test fun twoMissesSaveANoteButNotAReminder() = runTest {
+        val reminder = Rig("תרשום", "משהו", "בננה", "תפוח")
+        reminder.ai.intentResult = IntentResult(Intents.REMINDER, text = "להתקשר", time = "2026-11-23T08:00", confidence = 0.9)
+        reminder.engine.handleUserTurn()
+        assertTrue(reminder.stores.records.isEmpty())
+
+        val note = Rig("תרשום", "משהו", "בננה", "תפוח")
+        note.ai.intentResult = IntentResult(Intents.NOTE, text = "פתק", confidence = 0.9)
+        note.engine.handleUserTurn()
+        assertEquals(1, note.stores.records.size)
+    }
+
     @Test fun lowConfidenceReadsBackBeforeActing() = runTest {
         val r = Rig("תענה לו שאני בדרך", "לא")
         r.ai.intentResult = IntentResult(Intents.REPLY, text = "אני בדרך", confidence = 0.3)
