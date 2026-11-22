@@ -69,6 +69,11 @@
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
+
+        <!-- Manual Drive Mode time limit (DECISIONS 2026-11-23). Only our own alarm sends it. -->
+        <receiver
+            android:name=".system.DriveModeTimeoutReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

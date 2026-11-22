@@ -124,7 +124,12 @@ class MainActivity : ComponentActivity() {
                         if (BluetoothAccess.hasPermission(this@MainActivity)) showCarPicker() else dialog = Dialog.BT_EXPLAIN
                     },
                 )
-                Box(Modifier.weight(1f)) { DriveScreen(onTalk = { withMicStep { SafeDrive.voice.startListening() } }) }
+                Box(Modifier.weight(1f)) {
+                    DriveScreen(onTalk = {
+                        DriveModeController.onUserTap(this@MainActivity) // a manual Drive Mode gets its full time again
+                        withMicStep { SafeDrive.voice.startListening() }
+                    })
+                }
             }
 
             when (dialog) {
