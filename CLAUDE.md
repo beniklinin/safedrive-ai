@@ -89,7 +89,7 @@ missing, the first talk tap explains and asks once per visit. `Features.missing(
 drives the red missing-permissions bar on the main screen; a refused permission turns off only its
 own feature. `ui/PermissionAsker` asks after the reason is shown and opens app settings once the
 system stops showing its dialog. `ui/SettingsActivity`: car, active apps and "mute all groups"
-(`SettingsStore`, switches only; `MessageFilter` drops filtered messages in the listener before the
+(on by default, SPEC 2.8; `SettingsStore`, switches only; `MessageFilter` drops filtered messages in the listener before the
 brain), "what goes to the cloud", and "delete all data" (`DriveModeController.wipeAll`, then the
 process is killed so in-memory notes/drafts go too). `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.

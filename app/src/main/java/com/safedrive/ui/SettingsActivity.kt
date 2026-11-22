@@ -39,6 +39,7 @@ import com.safedrive.system.Car
 import com.safedrive.system.DriveModeController
 import com.safedrive.system.Feature
 import com.safedrive.system.Features
+import com.safedrive.system.MessageSettings
 import com.safedrive.system.PermissionState
 import com.safedrive.system.SettingsStore
 
@@ -47,7 +48,7 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var store: SettingsStore
     private var whatsapp by mutableStateOf(true)
     private var sms by mutableStateOf(true)
-    private var muteGroups by mutableStateOf(false)
+    private var muteGroups by mutableStateOf(MessageSettings.DEFAULT.muteGroups)
     private var perms by mutableStateOf(PermissionState(mic = true, notificationAccess = true, bluetooth = true, postNotifications = true))
     private var fixing by mutableStateOf<Feature?>(null)
     private var pickerDevices by mutableStateOf<List<Car>?>(null)
@@ -162,7 +163,7 @@ fun SettingsContent(
 
         Section("קבוצות")
         SwitchRow("השתקת הודעות מקבוצות", muteGroups, "switchMuteGroups", onMuteGroups)
-        Hint("כשזה פעיל, הודעות מקבוצות לא מוקראות בכלל. לקבוצות אי אפשר לענות בקול בכל מקרה.")
+        Hint("פעיל כברירת מחדל: הודעות מקבוצות לא מוקראות בכלל. אם תכבה, הן יוקראו, אבל לקבוצות אי אפשר לענות בקול.")
 
         Section("פרטיות")
         Body("מה נשלח לענן?")

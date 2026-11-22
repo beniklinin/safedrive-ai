@@ -10,20 +10,23 @@ import org.junit.Test
 class MessageFilterTest {
     private val default = MessageSettings.DEFAULT
 
-    @Test fun defaultsAcceptPrivateAndGroupFromBothApps() {
+    @Test fun defaultsAcceptPrivateFromBothAppsAndMuteGroups() {
         assertTrue(MessageFilter.accept(WHATSAPP, isGroup = false, default))
-        assertTrue(MessageFilter.accept(WHATSAPP, isGroup = true, default))
         assertTrue(MessageFilter.accept(SMS, isGroup = false, default))
+        assertFalse(MessageFilter.accept(WHATSAPP, isGroup = true, default)) // SPEC 2.8
     }
 
+    @Test fun unmutedGroupsAreRead() =
+        assertTrue(MessageFilter.accept(WHATSAPP, isGroup = true, default.copy(muteGroups = false)))
+
     @Test fun disabledAppIsDropped() {
-        val noSms = default.copy(enabledApps = setOf(WHATSAPP))
+        val noSms = default.copy(enabledApps = setOf(WHATSAPP), muteGroups = false)
         assertFalse(MessageFilter.accept(SMS, isGroup = false, noSms))
         assertTrue(MessageFilter.accept(WHATSAPP, isGroup = false, noSms))
     }
 
     @Test fun mutedGroupsDropOnlyGroups() {
-        val muted = default.copy(muteGroups = true)
+        val muted = default
         assertFalse(MessageFilter.accept(WHATSAPP, isGroup = true, muted))
         assertTrue(MessageFilter.accept(WHATSAPP, isGroup = false, muted))
     }

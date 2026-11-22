@@ -5,8 +5,8 @@ import com.safedrive.contract.SourceApp
 /** What the user chose in settings about incoming messages. */
 data class MessageSettings(val enabledApps: Set<SourceApp>, val muteGroups: Boolean) {
     companion object {
-        /** Defaults: every supported app on, groups read (as before the settings screen). */
-        val DEFAULT = MessageSettings(setOf(SourceApp.WHATSAPP, SourceApp.SMS), muteGroups = false)
+        /** Defaults: every supported app on, groups muted (SPEC 2.8; DECISIONS 2026-11-23). */
+        val DEFAULT = MessageSettings(setOf(SourceApp.WHATSAPP, SourceApp.SMS), muteGroups = true)
     }
 }
 

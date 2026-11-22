@@ -1,6 +1,5 @@
 package com.safedrive.ui
 
-import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,7 +26,7 @@ class SettingsTest {
                 carName = carName,
                 whatsapp = true,
                 sms = true,
-                muteGroups = false,
+                muteGroups = true,
                 missing = missing,
                 onChooseCar = { events += "choose" },
                 onRemoveCar = { events += "remove" },
@@ -44,8 +43,8 @@ class SettingsTest {
     fun switchesReportNewValues() {
         show()
         compose.onNodeWithTag("switchSms").assertIsOn().performClick()
-        compose.onNodeWithTag("switchMuteGroups").assertIsOff().performClick()
-        assertEquals(listOf("sms=false", "mute=true"), events)
+        compose.onNodeWithTag("switchMuteGroups").assertIsOn().performClick()
+        assertEquals(listOf("sms=false", "mute=false"), events)
     }
 
     @Test
