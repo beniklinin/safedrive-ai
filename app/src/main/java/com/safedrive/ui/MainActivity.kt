@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -119,6 +121,10 @@ class MainActivity : ComponentActivity() {
             val car by DriveModeController.car.collectAsState()
             Column(Modifier.fillMaxSize().background(Color(0xFF121212))) {
                 MissingPermissionsBar(Features.missing(perms)) { fixing = it }
+                TextButton(
+                    onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
+                    modifier = Modifier.align(Alignment.End).heightIn(min = 56.dp),
+                ) { Text("הגדרות", fontSize = 18.sp, color = Color(0xFF90CAF9)) }
                 DriveModeCard(
                     on = drive.on,
                     carName = car?.name,

@@ -116,6 +116,30 @@ object DriveModeController {
         }
     }
 
+    /** Forgets the car (settings). A Drive Mode the car started turns off; a manual one stays. */
+    fun clearCar(context: Context) {
+        val s = init(context)
+        if (_car.value == null) return
+        onEvent(context, DriveEvent.CarChanged)
+        s.saveCar(null)
+        _car.value = null
+    }
+
+    /**
+     * "Delete all data" (settings): Drive Mode off, alarm cancelled, every saved setting and the car
+     * deleted. Things held only in memory (notes, drafts, the message queue) go when the caller ends
+     * the process right after this.
+     */
+    fun wipeAll(context: Context) {
+        val s = init(context)
+        onEvent(context, DriveEvent.ManualOff)
+        DriveModeTimeoutReceiver.cancel(appContext)
+        s.clear()
+        SettingsStore(appContext).clear()
+        _car.value = null
+        Log.d(TAG, "all data wiped")
+    }
+
     private fun armTimer(s: CarStore) {
         val at = ManualTimer.deadline(now(), BuildConfig.MANUAL_TIMEOUT_MIN)
         s.manualDeadline = at
