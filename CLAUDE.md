@@ -72,6 +72,9 @@ Don't edit files in the other developer's folders without coordinating.
 
 Drive Mode state lives only in `system/DriveModeController` (the brain hears about it via
 `Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
+A manual Drive Mode turns itself off after `BuildConfig.MANUAL_TIMEOUT_MIN` (60; `ManualTimer`,
+alarm in `DriveModeTimeoutReceiver`); a tap on the talk circle (`DriveModeController.onUserTap`)
+restarts it, a voice "yes" never does. The selected car connecting takes over a manual Drive Mode.
 `DriveModeService` also runs as a `microphone` foreground service (so the voice can listen with the
 screen off) when it is started with the app in front and `RECORD_AUDIO` granted; after a background
 start it adds the type on the next `MainActivity.onResume` (`DriveModeService.refresh`).
@@ -80,8 +83,16 @@ start it adds the type on the next `MainActivity.onResume` (`DriveModeService.re
 notification listener do this). It installs the real sender and the real voice + brain
 (`VoiceBrainInstaller.install`), then syncs the brain from the saved Drive Mode state. The brain
 starts "not driving", so it never talks in a parked car if a `driveMode` call went to the mock.
-`MainActivity` asks for `RECORD_AUDIO` (with an explanation) when Drive Mode is on or on the first
-talk tap; this moves to the permissions wizard later. `app/src/debug/` holds a debug-only reply test panel
+First run: `MainActivity` opens `ui/OnboardingActivity` (safety → permissions with a reason each →
+car → voice trial) until `SettingsStore.onboardingDone`. The microphone is asked there; if it is still
+missing, the first talk tap explains and asks once per visit. `Features.missing(PermissionState)`
+drives the red missing-permissions bar on the main screen; a refused permission turns off only its
+own feature. `ui/PermissionAsker` asks after the reason is shown and opens app settings once the
+system stops showing its dialog. `ui/SettingsActivity`: car, active apps and "mute all groups"
+(on by default, SPEC 2.8; `SettingsStore`, switches only; `MessageFilter` drops filtered messages in the listener before the
+brain), "what goes to the cloud", and "delete all data" (`DriveModeController.wipeAll`, then
+`ActivityManager.clearApplicationUserData()`, which deletes every app file, including the partner's
+records, and revokes permissions; fallback: delete `filesDir`/`cacheDir` and kill the process). `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
 
 ## Branches
