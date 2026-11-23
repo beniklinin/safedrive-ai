@@ -21,20 +21,14 @@ import com.safedrive.system.DriveModeController
 import com.safedrive.system.DriveModeService
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,10 +40,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.safedrive.contract.SafeDrive
 import com.safedrive.contract.VoiceState
-import com.safedrive.system.NotificationAccess
+import com.safedrive.system.Feature
+import com.safedrive.system.Features
+import com.safedrive.system.PermissionState
+import com.safedrive.system.SettingsStore
 
 class MainActivity : ComponentActivity() {
-    private var hasNotificationAccess by mutableStateOf(true)
+    /** Re-read in onResume and after every permission answer; drives the missing-permissions bar. */
+    private var perms by mutableStateOf(PermissionState(mic = true, notificationAccess = true, bluetooth = true, postNotifications = true))
+
+    /** The missing permission whose reason is showing before we ask for it (bar → "לתקן"). */
+    private var fixing by mutableStateOf<Feature?>(null)
+
+    private val asker = PermissionAsker(this) { feature ->
+        refreshPerms()
+        if (feature == Feature.LISTEN && perms.mic) DriveModeService.refresh(this) // keep the mic with the screen off
+    }
 
     /** Which explanation / picker is showing. Permissions are asked only from these flows (security rule 6). */
     private enum class Dialog { NONE, BT_EXPLAIN, BT_DENIED, CAR_PICKER, NOTIF_EXPLAIN, MIC_EXPLAIN }
@@ -60,22 +66,24 @@ class MainActivity : ComponentActivity() {
     private var afterNotificationStep: () -> Unit = {}
 
     private val askBluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refreshPerms()
         if (granted) showCarPicker() else dialog = Dialog.BT_DENIED
     }
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Drive Mode works either way; without the permission the ongoing notification is just hidden.
+        refreshPerms()
         afterNotificationStep()
     }
 
-    // Microphone (partner, voice): explained and asked the first time it is needed, i.e. when Drive
-    // Mode is on or on the first tap on the talk circle. At most once per screen visit, so a refusal
-    // is not nagged. Without it the voice treats every listen as silence (nothing is sent).
-    // TODO(Beni): move into the permissions wizard when it exists.
+    // Microphone: asked in the first-run wizard (OnboardingActivity). If it is still missing, a tap on
+    // the talk circle explains and asks once per screen visit, so a refusal is not nagged, and the
+    // missing-permissions bar offers a fix. Without it the voice treats every listen as silence.
     private var micAsked = false
     private var afterMicStep: () -> Unit = {}
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refreshPerms()
         if (granted) DriveModeService.refresh(this) // Drive Mode on → keep the microphone with the screen off
         afterMicStep()
         afterMicStep = {}
@@ -99,20 +107,18 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("InlinedApi")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!SettingsStore(this).onboardingDone) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
         SafeDrive.init(this)
         val store = DriveModeController.init(this)
         setContent {
             val drive by DriveModeController.state.collectAsState()
             val car by DriveModeController.car.collectAsState()
-            // Drive Mode on (manual, car, or restored) → the voice will need the microphone. Waits
-            // until no other explanation is showing, so it never replaces one.
-            LaunchedEffect(drive.on, dialog) {
-                if (drive.on && dialog == Dialog.NONE && !hasMic() && !micAsked) withMicStep {}
-            }
             Column(Modifier.fillMaxSize().background(Color(0xFF121212))) {
-                if (!hasNotificationAccess) {
-                    NotificationAccessBanner { NotificationAccess.openSettings(this@MainActivity) }
-                }
+                MissingPermissionsBar(Features.missing(perms)) { fixing = it }
                 DriveModeCard(
                     on = drive.on,
                     carName = car?.name,
@@ -130,6 +136,15 @@ class MainActivity : ComponentActivity() {
                         withMicStep { SafeDrive.voice.startListening() }
                     })
                 }
+            }
+
+            fixing?.let { feature ->
+                PermissionExplainDialog(
+                    text = featureText(feature).why,
+                    confirm = "המשך",
+                    onConfirm = { fixing = null; asker.ask(feature) },
+                    onDismiss = { fixing = null },
+                )
             }
 
             when (dialog) {
@@ -191,9 +206,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Re-check after the user returns from system settings.
-        hasNotificationAccess = NotificationAccess.isGranted(this)
+        refreshPerms()
         // In front now: if Drive Mode was started in the background (car, restart), add the microphone type.
         DriveModeService.refresh(this)
+    }
+
+    private fun refreshPerms() {
+        perms = PermissionState.current(this)
     }
 
     private fun showCarPicker() {
@@ -219,34 +238,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Shown only while notification access is missing: explains why, then opens system settings. */
-@Composable
-fun NotificationAccessBanner(onGrant: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().background(Color(0xFF263238)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            "כדי להקריא לך הודעות בזמן נהיגה, SafeDrive צריכה גישה להתראות. תוכן ההודעות לא נשמר.",
-            color = Color.White,
-            fontSize = 18.sp,
-        )
-        Button(onClick = onGrant, modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp)) {
-            Text("לאישור גישה", fontSize = 20.sp)
-        }
-    }
-}
-
 /**
  * טיוטה ראשונה של מסך הנהיגה: עיגול שמשנה צבע לפי onStateChange, לחיצה בכל מקום = התחל להקשיב.
  * [onTalk] lets MainActivity ask for the microphone before the first listen.
  */
 @Composable
-fun DriveScreen(onTalk: () -> Unit = { SafeDrive.voice.startListening() }) {
+fun DriveScreen(onTalk: () -> Unit = { SafeDrive.voice.startListening() }, onState: (VoiceState) -> Unit = {}) {
     var state by remember { mutableStateOf(VoiceState.IDLE) }
 
     DisposableEffect(Unit) {
-        SafeDrive.voice.setStateListener { state = it }
+        SafeDrive.voice.setStateListener { state = it; onState(it) }
         onDispose { SafeDrive.voice.setStateListener(null) }
     }
 
