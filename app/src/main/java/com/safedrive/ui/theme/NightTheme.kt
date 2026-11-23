@@ -1,7 +1,13 @@
 package com.safedrive.ui.theme
 
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -95,7 +101,12 @@ private val NightColorScheme = darkColorScheme(
 /** True when the user turned animations off (developer options / accessibility): show still states. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
-/** Every screen is wrapped in this: Night colors, Rubik, 24dp corners, always right-to-left. */
+/**
+ * Every screen is wrapped in this: Night colors, Rubik, 24dp corners, always right-to-left.
+ * With targetSdk 35 the window is edge-to-edge on Android 15+: the Bg surface fills the whole window
+ * (behind the status and navigation bars), and the content is padded clear of the bars and the camera
+ * cutout, so screens never add their own inset padding.
+ */
 @Composable
 fun NightTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -107,7 +118,11 @@ fun NightTheme(content: @Composable () -> Unit) {
         LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(colorScheme = NightColorScheme, typography = NightTypography, shapes = NightShapes) {
-            Surface(Modifier.fillMaxSize(), color = Night.Bg, contentColor = Night.Text, content = content)
+            Surface(Modifier.fillMaxSize(), color = Night.Bg, contentColor = Night.Text) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+                    content()
+                }
+            }
         }
     }
 }

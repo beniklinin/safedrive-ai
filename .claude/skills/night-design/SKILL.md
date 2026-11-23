@@ -102,6 +102,9 @@ for text and 3:1 for UI parts; check it before adding it.
 
 ## Always
 
+- **System bars:** the app is edge-to-edge (targetSdk 35). `NightTheme` pads its content clear of
+  the status bar, the navigation bar and the camera cutout (`SystemBarsTest`). Never skip
+  `NightTheme`, and don't add inset padding in a screen.
 - **RTL:** `NightTheme` forces it. Use `Icons.AutoMirrored.*` for arrows. Use start / end, never left / right.
 - **Touch targets:** at least 48dp. Main actions 56–64dp.
 - **Text:** Hebrew, short. Decorative icons get `contentDescription = null` when the text next to them says the same thing.
