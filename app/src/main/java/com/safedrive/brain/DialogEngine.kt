@@ -32,6 +32,10 @@ class DialogEngine(
     private val timeouts: Timeouts = Timeouts(),
     private val now: () -> LocalDateTime = LocalDateTime::now,
     private val transcript: Transcript = Transcript { },
+    /** SPEC 8 timing log: one sample per driver turn (numbers only). */
+    private val latency: com.safedrive.brain.metrics.LatencyStats? = null,
+    /** Monotonic ms clock for the latency log (virtual time in tests). */
+    private val elapsed: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     data class Timeouts(
         // Time allowed to START speaking. Once speech begins, ListenMode.maxMs caps the listen.
@@ -421,7 +425,17 @@ class DialogEngine(
         }
     }
 
+    /** Set when the driver was heard; the next spoken reply closes the measurement. */
+    private var heardAt: Long? = null
+    private var recognitionMs: Long = 0
+
     private suspend fun speak(text: String) {
+        heardAt?.let { start ->
+            val ms = recognitionMs + (elapsed() - start)
+            heardAt = null
+            latency?.record(ms)
+            log.log("⏱ reply after ${ms}ms (stt ${recognitionMs}ms)")
+        }
         state.onStateChange(VoiceState.SPEAKING)
         log.log("🔊 speaking (${text.length} chars)")
         transcript.line("🔊 $text")
@@ -442,6 +456,12 @@ class DialogEngine(
             null // like silence: never approves anything (rule 5)
         }
         log.log(if (heard == null) "🎤 silence" else "🎤 heard (${heard.length} chars)")
+        if (heard != null) {
+            heardAt = elapsed()
+            recognitionMs = ears.lastRecognitionMs
+        } else {
+            heardAt = null // silence: no driver turn to measure
+        }
         transcript.line("🎤 ${heard ?: "(שקט)"}")
         return heard
     }

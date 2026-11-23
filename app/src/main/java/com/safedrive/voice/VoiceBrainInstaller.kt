@@ -74,7 +74,10 @@ object VoiceBrainInstaller {
         val ai = ProxyAiClient(BuildConfig.PROXY_URL, BuildConfig.PROXY_SECRET)
         val stores = InMemoryStores()
         val relay = StateRelay()
-        val engine = DialogEngine(tts, ears, ai, sender, stores, stores, relay, log, transcript = transcript)
+        val engine = DialogEngine(
+            tts, ears, ai, sender, stores, stores, relay, log,
+            transcript = transcript, latency = com.safedrive.brain.metrics.LatencyStats.app,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = VoiceController(engine, tts, scope, log, relay)
 

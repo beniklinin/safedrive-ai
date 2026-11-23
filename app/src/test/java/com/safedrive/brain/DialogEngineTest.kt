@@ -7,6 +7,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -330,6 +331,40 @@ class DialogEngineTest {
         engine.handleIncoming(mom)
         assertTrue(first.sent.isEmpty())
         assertEquals(1, second.sent.size)
+    }
+
+    // ------------------------------------------------------------ SPEC 8: end of speech → start of the reply
+
+    @Test fun eachDriverTurnIsTimedFromEndOfSpeechToTheReply() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val ears = object : Ears {
+            private val answers = ArrayDeque(listOf<String?>("כן", "תגיד לה שאני בדרך", "שלח"))
+            override val lastRecognitionMs: Long get() = 800 // the recognizer's share after end of speech
+            override suspend fun listen(mode: ListenMode, timeoutMs: Long): String? = answers.removeFirstOrNull()
+        }
+        val ai = FakeAi().apply { delayMs = 1_500 } // drafting takes 1.5 s
+        val speaker = FakeSpeaker()
+        val engine = DialogEngine(
+            speaker, ears, ai, { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        // "כן" → message read at once (800); instruction → draft 1.5 s → read-back (2300); "שלח" → "נשלח." (800).
+        val s = stats.summary()!!
+        assertEquals(3, s.count)
+        assertEquals(800L, s.p50)
+        assertEquals(2_300L, s.p90)
+        assertEquals(1.0, s.withinTarget, 1e-9)
+    }
+
+    @Test fun silenceIsNotATimedTurn() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val engine = DialogEngine(
+            FakeSpeaker(), ScriptedEars(null), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        assertNull(stats.summary())
     }
 
     // ------------------------------------------------------------ reading
