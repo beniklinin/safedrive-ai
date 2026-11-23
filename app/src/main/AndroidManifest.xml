@@ -48,6 +48,11 @@
             android:name=".ui.SettingsActivity"
             android:exported="false" />
 
+        <!-- "הרשומות שלי" (#28 step 3): the driver's dictated records, only when Drive Mode is off. -->
+        <activity
+            android:name=".ui.records.RecordsActivity"
+            android:exported="false" />
+
         <service
             android:name=".system.SafeDriveNotificationListener"
             android:exported="true"

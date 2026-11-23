@@ -1,5 +1,8 @@
 package com.safedrive.ui
 
+import com.safedrive.ui.records.RecordsActivity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.Row
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -121,10 +124,18 @@ class MainActivity : ComponentActivity() {
             val car by DriveModeController.car.collectAsState()
             Column(Modifier.fillMaxSize().background(Color(0xFF121212))) {
                 MissingPermissionsBar(Features.missing(perms)) { fixing = it }
-                TextButton(
-                    onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
-                    modifier = Modifier.align(Alignment.End).heightIn(min = 56.dp),
-                ) { Text("הגדרות", fontSize = 18.sp, color = Color(0xFF90CAF9)) }
+                Row(Modifier.align(Alignment.End)) {
+                    // "הרשומות שלי" (#28): only when the car is stopped (SPEC 2.7).
+                    TextButton(
+                        onClick = { startActivity(Intent(this@MainActivity, RecordsActivity::class.java)) },
+                        enabled = !drive.on,
+                        modifier = Modifier.heightIn(min = 56.dp).testTag("openRecords"),
+                    ) { Text(if (drive.on) "הרשומות (כשהרכב עומד)" else "הרשומות שלי", fontSize = 18.sp, color = if (drive.on) Color(0xFF616161) else Color(0xFF90CAF9)) }
+                    TextButton(
+                        onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
+                        modifier = Modifier.heightIn(min = 56.dp),
+                    ) { Text("הגדרות", fontSize = 18.sp, color = Color(0xFF90CAF9)) }
+                }
                 DriveModeCard(
                     on = drive.on,
                     carName = car?.name,
