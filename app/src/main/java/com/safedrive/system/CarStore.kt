@@ -1,5 +1,6 @@
 package com.safedrive.system
 
+import android.annotation.SuppressLint
 import android.content.Context
 
 /** A paired Bluetooth device the user marked as their car. */
@@ -38,7 +39,19 @@ class CarStore(context: Context) {
         get() = prefs.getBoolean(KEY_NOTIF_ASKED, false)
         set(value) = prefs.edit().putBoolean(KEY_NOTIF_ASKED, value).apply()
 
+    /** When a manual Drive Mode turns itself off (wall-clock ms), 0 = no deadline. A time only, no content. */
+    var manualDeadline: Long
+        get() = prefs.getLong(KEY_MANUAL_DEADLINE, 0L)
+        set(value) = prefs.edit().putLong(KEY_MANUAL_DEADLINE, value).apply()
+
+    /** Deletes the car, the state and the deadline, synchronously (the process may be killed right after). */
+    @SuppressLint("ApplySharedPref") // must be on disk before the process is killed
+    fun clear() {
+        prefs.edit().clear().commit()
+    }
+
     private companion object {
+        const val KEY_MANUAL_DEADLINE = "manual_deadline"
         const val KEY_ADDRESS = "car_address"
         const val KEY_NAME = "car_name"
         const val KEY_ON = "state_on"

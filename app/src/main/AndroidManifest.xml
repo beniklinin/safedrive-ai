@@ -39,6 +39,15 @@
             </intent-filter>
         </activity>
 
+        <!-- First-run wizard (SPEC 5); MainActivity opens it until it is finished. -->
+        <activity
+            android:name=".ui.OnboardingActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false" />
+
         <service
             android:name=".system.SafeDriveNotificationListener"
             android:exported="true"
@@ -69,6 +78,11 @@
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
+
+        <!-- Manual Drive Mode time limit (DECISIONS 2026-11-23). Only our own alarm sends it. -->
+        <receiver
+            android:name=".system.DriveModeTimeoutReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
