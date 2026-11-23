@@ -27,5 +27,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- STT comparison bench (#27): runs car recordings through the phone's recognizer. -->
+        <activity
+            android:name=".voice.debug.SttBenchActivity"
+            android:exported="true"
+            android:label="SafeDrive STT Bench"
+            android:taskAffinity="com.safedrive.sttbench">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

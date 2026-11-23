@@ -43,6 +43,18 @@ npm run lint && npm test
 `npm test` מריץ בדיקת טיפוסים, unit, ‏e2e (תהליך שרת אמיתי מול APIs מדומים של OpenAI ושל Anthropic), ‏security ו-regression. לא צריך רשת או מפתח.
 `E2E_LIVE=1 npm run test:live` ו-`npm run eval` פונים ל-API האמיתי (לפי המפתח ב-`.env`) ועולים כסף.
 
+## השוואת תמלול (#27)
+
+```bash
+# 1. ההקלטות (01A.m4a … 15B.m4a, N1–N3) בתיקייה eval/stt/recordings/ (לא ב-git)
+# 2. Google: בטלפון, ‏adb push לתיקייה ‎/sdcard/Android/data/com.safedrive/files/stt/‎, ואז "SafeDrive STT Bench" ← הרצה
+adb pull /sdcard/Android/data/com.safedrive/files/stt/google.json eval/stt/results/
+# 3. OpenAI (gpt-transcribe ו-whisper-1, כמה סנטים). המפתח מגיע מ-Railway ולא מודפס:
+railway run --service safedrive-ai -- node eval/stt/openai.ts eval/stt/recordings
+# 4. הטבלה
+node eval/stt/report.ts > ../docs/STT-COMPARISON.md
+```
+
 ## Railway
 
 - Root directory: `backend`.
