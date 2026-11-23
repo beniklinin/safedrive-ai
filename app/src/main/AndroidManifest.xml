@@ -44,6 +44,10 @@
             android:name=".ui.OnboardingActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false" />
+
         <service
             android:name=".system.SafeDriveNotificationListener"
             android:exported="true"

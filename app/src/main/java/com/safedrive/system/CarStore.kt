@@ -1,5 +1,6 @@
 package com.safedrive.system
 
+import android.annotation.SuppressLint
 import android.content.Context
 
 /** A paired Bluetooth device the user marked as their car. */
@@ -42,6 +43,12 @@ class CarStore(context: Context) {
     var manualDeadline: Long
         get() = prefs.getLong(KEY_MANUAL_DEADLINE, 0L)
         set(value) = prefs.edit().putLong(KEY_MANUAL_DEADLINE, value).apply()
+
+    /** Deletes the car, the state and the deadline, synchronously (the process may be killed right after). */
+    @SuppressLint("ApplySharedPref") // must be on disk before the process is killed
+    fun clear() {
+        prefs.edit().clear().commit()
+    }
 
     private companion object {
         const val KEY_MANUAL_DEADLINE = "manual_deadline"

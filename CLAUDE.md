@@ -88,7 +88,11 @@ car → voice trial) until `SettingsStore.onboardingDone`. The microphone is ask
 missing, the first talk tap explains and asks once per visit. `Features.missing(PermissionState)`
 drives the red missing-permissions bar on the main screen; a refused permission turns off only its
 own feature. `ui/PermissionAsker` asks after the reason is shown and opens app settings once the
-system stops showing its dialog. `app/src/debug/` holds a debug-only reply test panel
+system stops showing its dialog. `ui/SettingsActivity`: car, active apps and "mute all groups"
+(on by default, SPEC 2.8; `SettingsStore`, switches only; `MessageFilter` drops filtered messages in the listener before the
+brain), "what goes to the cloud", and "delete all data" (`DriveModeController.wipeAll`, then
+`ActivityManager.clearApplicationUserData()`, which deletes every app file, including the partner's
+records, and revokes permissions; fallback: delete `filesDir`/`cacheDir` and kill the process). `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
 
 ## Branches

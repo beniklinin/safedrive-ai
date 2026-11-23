@@ -17,6 +17,7 @@ private const val TAG = "SafeDriveListener"
  */
 class SafeDriveNotificationListener : NotificationListenerService() {
     private val parser = NotificationParser()
+    private val settings by lazy { SettingsStore(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -26,6 +27,11 @@ class SafeDriveNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (NotificationParser.sourceApp(sbn.packageName) == null) return
         val parsed = parser.parse(toRaw(sbn)) ?: return
+        // Settings: app switched off or groups muted → dropped here, never reaches the brain.
+        if (!MessageFilter.accept(parsed.app, parsed.isGroup, settings.messageSettings())) {
+            Log.d(TAG, "filtered: app=${parsed.app} group=${parsed.isGroup}")
+            return
+        }
 
         val target = findReplyTarget(sbn.notification)
         val id = if (target != null) {
