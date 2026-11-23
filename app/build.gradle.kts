@@ -36,6 +36,9 @@ android {
 
         buildConfigField("String", "PROXY_URL", "\"$proxyUrl\"")
         buildConfigField("String", "PROXY_SECRET", "\"${localProp("safedrive.proxySecret")}\"")
+        // Manual Drive Mode turns itself off after this many minutes without the car (DECISIONS 2026-11-23).
+        // Override in local.properties only to test on the phone (e.g. 2).
+        buildConfigField("int", "MANUAL_TIMEOUT_MIN", localProp("safedrive.manualTimeoutMin").ifBlank { "60" })
     }
 
     buildTypes {

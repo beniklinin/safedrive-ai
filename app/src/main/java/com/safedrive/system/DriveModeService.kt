@@ -18,6 +18,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.safedrive.ui.MainActivity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val TAG = "SafeDriveDriveMode"
 
@@ -59,7 +62,8 @@ class DriveModeService : Service() {
 
     /** Returns false if the system refused (e.g. microphone type not allowed right now). */
     private fun startAsForeground(source: DriveSource, mic: Boolean): Boolean = try {
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(mic), fgsTypes(Build.VERSION.SDK_INT, source, mic))
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(this, mic), fgsTypes(Build.VERSION.SDK_INT, source, mic))
+        lastMic = mic
         Log.d(TAG, "foreground source=$source mic=$mic")
         true
     } catch (e: Exception) {
@@ -76,37 +80,56 @@ class DriveModeService : Service() {
         return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
-    private fun buildNotification(mic: Boolean): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "מצב נהיגה", NotificationManager.IMPORTANCE_LOW).apply {
-                setSound(null, null)
-                setShowBadge(false)
-            },
-        )
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        val turnOff = PendingIntent.getService(
-            this, 1, Intent(this, DriveModeService::class.java).setAction(ACTION_TURN_OFF), PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setContentTitle("מצב נהיגה פעיל")
-            .apply { if (!mic) setContentText("הקש כדי להפעיל הקשבה") } // opens MainActivity → refresh()
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, "כבה", turnOff)
-            .build()
-    }
-
     companion object {
         private const val CHANNEL_ID = "drive_mode"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_TURN_OFF = "com.safedrive.action.DRIVE_MODE_OFF"
         private const val EXTRA_SOURCE = "source"
+
+        /** Whether the last foreground start included the microphone; keeps [updateNotification] in sync. */
+        @Volatile private var lastMic = false
+
+        private fun buildNotification(context: Context, mic: Boolean): Notification {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "מצב נהיגה", NotificationManager.IMPORTANCE_LOW).apply {
+                    setSound(null, null)
+                    setShowBadge(false)
+                },
+            )
+            val open = PendingIntent.getActivity(
+                context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            )
+            val turnOff = PendingIntent.getService(
+                context, 1, Intent(context, DriveModeService::class.java).setAction(ACTION_TURN_OFF), PendingIntent.FLAG_IMMUTABLE,
+            )
+            val deadline = DriveModeController.manualDeadline()
+            val lines = listOfNotNull(
+                if (deadline > 0) "ייכבה לבד ב-" + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(deadline)) else null,
+                if (!mic) "הקש כדי להפעיל הקשבה" else null, // opens MainActivity → refresh()
+            )
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_directions)
+                .setContentTitle("מצב נהיגה פעיל")
+                .apply { if (lines.isNotEmpty()) setContentText(lines.joinToString(" · ")) }
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .addAction(0, "כבה", turnOff)
+                .build()
+        }
+
+        /** Re-posts the ongoing notification (e.g. a new manual deadline) without a new foreground start. */
+        fun updateNotification(context: Context) {
+            if (!DriveModeController.state.value.on) return
+            try {
+                context.getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification(context, lastMic))
+            } catch (e: SecurityException) {
+                Log.w(TAG, "notify failed: ${e::class.simpleName}") // POST_NOTIFICATIONS denied: nothing to show
+            }
+        }
 
         fun start(context: Context, source: DriveSource) {
             val intent = Intent(context, DriveModeService::class.java).putExtra(EXTRA_SOURCE, source.name)

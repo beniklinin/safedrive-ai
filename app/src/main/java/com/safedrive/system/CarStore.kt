@@ -38,7 +38,13 @@ class CarStore(context: Context) {
         get() = prefs.getBoolean(KEY_NOTIF_ASKED, false)
         set(value) = prefs.edit().putBoolean(KEY_NOTIF_ASKED, value).apply()
 
+    /** When a manual Drive Mode turns itself off (wall-clock ms), 0 = no deadline. A time only, no content. */
+    var manualDeadline: Long
+        get() = prefs.getLong(KEY_MANUAL_DEADLINE, 0L)
+        set(value) = prefs.edit().putLong(KEY_MANUAL_DEADLINE, value).apply()
+
     private companion object {
+        const val KEY_MANUAL_DEADLINE = "manual_deadline"
         const val KEY_ADDRESS = "car_address"
         const val KEY_NAME = "car_name"
         const val KEY_ON = "state_on"

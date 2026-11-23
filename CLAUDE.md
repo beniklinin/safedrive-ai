@@ -72,6 +72,9 @@ Don't edit files in the other developer's folders without coordinating.
 
 Drive Mode state lives only in `system/DriveModeController` (the brain hears about it via
 `Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
+A manual Drive Mode turns itself off after `BuildConfig.MANUAL_TIMEOUT_MIN` (60; `ManualTimer`,
+alarm in `DriveModeTimeoutReceiver`); a tap on the talk circle (`DriveModeController.onUserTap`)
+restarts it, a voice "yes" never does. The selected car connecting takes over a manual Drive Mode.
 `DriveModeService` also runs as a `microphone` foreground service (so the voice can listen with the
 screen off) when it is started with the app in front and `RECORD_AUDIO` granted; after a background
 start it adds the type on the next `MainActivity.onResume` (`DriveModeService.refresh`).
