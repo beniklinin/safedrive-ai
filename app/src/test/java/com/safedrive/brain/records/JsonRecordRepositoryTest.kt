@@ -89,6 +89,17 @@ class JsonRecordRepositoryTest {
         assertEquals("דרך הקול", r.records.value.single().text)
     }
 
+    @Test fun savedOnKeepsOnlyThatLocalDayNewestFirst() {
+        val zone = java.time.ZoneId.systemDefault()
+        fun at(iso: String) = java.time.LocalDateTime.parse(iso).atZone(zone).toInstant().toEpochMilli()
+        val r = repo()
+        t = at("2026-11-22T23:59"); r.add(Record(RecordType.NOTE, "אתמול", null))
+        t = at("2026-11-23T08:00"); r.add(Record(RecordType.NOTE, "בוקר", null))
+        t = at("2026-11-23T18:00"); r.add(Record(RecordType.TASK, "ערב", null))
+        t = at("2026-11-24T00:01"); r.add(Record(RecordType.NOTE, "מחר", null))
+        assertEquals(listOf("ערב", "בוקר"), r.savedOn(java.time.LocalDate.of(2026, 11, 23)).map { it.text })
+    }
+
     @Test fun observersSeeEveryChange() {
         val r = repo()
         val seen = mutableListOf<Int>()

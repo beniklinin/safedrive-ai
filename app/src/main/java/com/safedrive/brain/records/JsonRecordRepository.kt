@@ -40,6 +40,13 @@ class JsonRecordRepository(
         add(record)
     }
 
+    override fun savedOn(day: java.time.LocalDate): List<Record> {
+        val zone = java.time.ZoneId.systemDefault()
+        return state.value
+            .filter { java.time.Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() == day }
+            .map { Record(it.type, it.text, it.time) }
+    }
+
     @Synchronized
     override fun add(record: Record): StoredRecord {
         val stored = StoredRecord(newId(), record.type, record.text, record.time, now())

@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 
 object Intents {
     const val READ_MESSAGES = "read_messages"
+    const val READ_RECORDS = "read_records"
     const val REPLY = "reply"
     const val NEW_MESSAGE = "new_message"
     const val NOTE = "note"

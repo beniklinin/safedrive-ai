@@ -9,6 +9,7 @@ sealed interface Command {
     data object Stop : Command
     data object Skip : Command
     data object Repeat : Command
+    data object ReadRecords : Command
     data object Dictate : Command
     data class Change(val instruction: String) : Command
 }
@@ -42,6 +43,8 @@ object LocalCommands {
         add(Command.Stop, "עצור", "תעצור", "עצרי", "שקט", "די", "סטופ", "מספיק", "stop")
         add(Command.Skip, "דלג", "תדלג", "הבא", "הלאה", "skip")
         add(Command.Repeat, "תחזור", "תחזור על זה", "תחזרי", "שוב", "עוד פעם", "מה", "לא שמעתי", "repeat")
+        // #28 step 4: exact phrases only (anything longer goes to the intent model).
+        add(Command.ReadRecords, "מה רשמתי היום", "מה רשמתי", "תקריא את הרשומות", "מה יש לי ברשומות", "תקריא את הפתקים")
         add(
             Command.Dictate, "תרשום", "רשום", "תרשמי", "תעשה פתק", "פתק", "יש לי רעיון",
             "תרשום פתק", "תכתוב פתק",

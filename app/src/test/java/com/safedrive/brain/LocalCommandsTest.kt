@@ -150,6 +150,13 @@ class LocalCommandsTest {
         }
     }
 
+    // #28 step 4: exact phrases → ReadRecords; "מה" alone is still Repeat.
+    @Test fun readRecordsPhrases() {
+        listOf("מה רשמתי היום?", "מה רשמתי", "תקריא את הרשומות", "מה יש לי ברשומות", "תקריא את הפתקים")
+            .forEach { assertEquals(it, Command.ReadRecords, LocalCommands.matchIdle(it)) }
+        assertEquals(Command.Repeat, LocalCommands.matchIdle("מה"))
+    }
+
     // Issue #14: with nothing pending, the first-word rule must not turn requests into Yes / No.
     @Test fun idleUtterancesUseExactPhrasesOnly() {
         listOf("תקריא הודעות", "כן תקריא לי את ההודעות", "לא לשכוח לקנות חלב", "שלח לאמא שאני בדרך").forEach {
