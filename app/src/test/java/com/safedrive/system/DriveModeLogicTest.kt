@@ -5,6 +5,7 @@ import com.safedrive.system.DriveEvent.CarConnected
 import com.safedrive.system.DriveEvent.CarDisconnected
 import com.safedrive.system.DriveEvent.ManualOff
 import com.safedrive.system.DriveEvent.ManualOn
+import com.safedrive.system.DriveEvent.ManualTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -50,8 +51,23 @@ class DriveModeLogicTest {
     }
 
     @Test
-    fun carConnectKeepsManualSource() {
-        assertEquals(manual, reduce(manual, CarConnected(car)))
+    fun carConnectTakesOverManualMode() {
+        // DECISIONS 2026-11-23: the car takes over, so the time limit stops and a disconnect ends it.
+        val taken = reduce(manual, CarConnected(car))
+        assertEquals(byCar, taken)
+        assertEquals(off, reduce(taken, CarDisconnected(car)))
+    }
+
+    @Test
+    fun otherDeviceDoesNotTakeOverManualMode() {
+        assertEquals(manual, reduce(manual, CarConnected(headphones)))
+    }
+
+    @Test
+    fun timeoutTurnsOffManualModeOnly() {
+        assertEquals(off, reduce(manual, ManualTimeout))
+        assertEquals(byCar, reduce(byCar, ManualTimeout))
+        assertEquals(off, reduce(off, ManualTimeout))
     }
 
     @Test

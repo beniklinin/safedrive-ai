@@ -13,7 +13,12 @@
 | `DriveModeController` | מקור האמת היחיד: מצב, קריאה ל-`brain.driveMode(on)`, הפעלה ועצירה של השירות |
 | `DriveModeService` | שירות רקע (Foreground Service) עם התראה קבועה וכפתור "כבה". מסוג `microphone` כשמותר, כדי להקשיב גם כשהמסך כבוי |
 | `CarConnectionReceiver` | חיבור וניתוק Bluetooth (ACL), גם כשהאפליקציה סגורה |
-| `CarStore` | הרכב שנבחר והמצב הנוכחי (SharedPreferences, בלי תוכן הודעות) |
+| `ManualTimer` | לוגיקה טהורה: מתי מצב נהיגה ידני נכבה לבד (60 דקות, לחיצה על העיגול מאפסת) |
+| `DriveModeTimeoutReceiver` | ה-alarm שמכבה מצב נהיגה ידני כשהזמן נגמר (לא exported) |
+| `Features` | איזו פונקציה כבויה בגלל הרשאה חסרה (`PermissionState`, ‏`Features.missing`). לוגיקה טהורה |
+| `SettingsStore` | הגדרות האפליקציה (SharedPreferences ‏"settings", מתגים בלבד, בלי תוכן ובלי שמות): האשף הסתיים, אפליקציות פעילות, השתקת קבוצות |
+| `MessageFilter` | לוגיקה טהורה: האם הודעה עוברת למוח לפי ההגדרות (אפליקציה כבויה, קבוצה מושתקת) |
+| `CarStore` | הרכב שנבחר, המצב הנוכחי ומועד הכיבוי של מצב ידני (SharedPreferences, בלי תוכן הודעות) |
 | `BluetoothAccess` | הרשאת `BLUETOOTH_CONNECT`, מכשירים מותאמים, ובדיקה אם הרכב מחובר |
 
 פאנל בדיקה ל-debug בלבד: `app/src/debug/java/com/safedrive/system/DebugReplyActivity.kt`.
