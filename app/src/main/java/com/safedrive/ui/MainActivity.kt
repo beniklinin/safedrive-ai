@@ -19,33 +19,14 @@ import com.safedrive.system.CarStore
 import com.safedrive.system.DriveEvent
 import com.safedrive.system.DriveModeController
 import com.safedrive.system.DriveModeService
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.safedrive.contract.SafeDrive
-import com.safedrive.contract.VoiceState
 import com.safedrive.system.Feature
-import com.safedrive.system.Features
 import com.safedrive.system.PermissionState
 import com.safedrive.system.SettingsStore
+import com.safedrive.ui.theme.NightTheme
 
 class MainActivity : ComponentActivity() {
     /** Re-read in onResume and after every permission answer; drives the missing-permissions bar. */
@@ -60,7 +41,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Which explanation / picker is showing. Permissions are asked only from these flows (security rule 6). */
-    private enum class Dialog { NONE, BT_EXPLAIN, BT_DENIED, CAR_PICKER, NOTIF_EXPLAIN, MIC_EXPLAIN }
+    private enum class Dialog { NONE, BT_EXPLAIN, BT_DENIED, CAR_PICKER, NOTIF_EXPLAIN }
     private var dialog by mutableStateOf(Dialog.NONE)
     private var pairedDevices by mutableStateOf(emptyList<Car>())
 
@@ -78,31 +59,8 @@ class MainActivity : ComponentActivity() {
         afterNotificationStep()
     }
 
-    // Microphone: asked in the first-run wizard (OnboardingActivity). If it is still missing, a tap on
-    // the talk circle explains and asks once per screen visit, so a refusal is not nagged, and the
-    // missing-permissions bar offers a fix. Without it the voice treats every listen as silence.
-    private var micAsked = false
-    private var afterMicStep: () -> Unit = {}
-
-    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        refreshPerms()
-        if (granted) DriveModeService.refresh(this) // Drive Mode on → keep the microphone with the screen off
-        afterMicStep()
-        afterMicStep = {}
-    }
-
-    private fun hasMic() =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-    /** Explains and asks for RECORD_AUDIO if it is missing and not yet asked this visit, then runs [then]. */
-    private fun withMicStep(then: () -> Unit) {
-        if (hasMic() || micAsked) {
-            then()
-            return
-        }
-        afterMicStep = then
-        dialog = Dialog.MIC_EXPLAIN
-    }
+    // Microphone: asked in the first-run wizard; the drive screen (DriveActivity) asks once more on
+    // the first talk tap, and the status card offers a fix.
 
     // BLUETOOTH_CONNECT / POST_NOTIFICATIONS are only launched on Android 12+ / 13+ (see
     // BluetoothAccess.hasPermission and withNotificationStep), so the inlined constants are safe.
@@ -116,33 +74,24 @@ class MainActivity : ComponentActivity() {
         }
         SafeDrive.init(this)
         val store = DriveModeController.init(this)
-        setContent {
+        setContent { NightTheme {
             val drive by DriveModeController.state.collectAsState()
             val car by DriveModeController.car.collectAsState()
-            Column(Modifier.fillMaxSize().background(Color(0xFF121212))) {
-                MissingPermissionsBar(Features.missing(perms)) { fixing = it }
-                TextButton(
-                    onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
-                    modifier = Modifier.align(Alignment.End).heightIn(min = 56.dp),
-                ) { Text("הגדרות", fontSize = 18.sp, color = Color(0xFF90CAF9)) }
-                DriveModeCard(
-                    on = drive.on,
-                    carName = car?.name,
-                    onToggle = { on ->
-                        if (on) withNotificationStep(store) { DriveModeController.onEvent(this@MainActivity, DriveEvent.ManualOn) }
-                        else DriveModeController.onEvent(this@MainActivity, DriveEvent.ManualOff)
-                    },
-                    onChooseCar = {
-                        if (BluetoothAccess.hasPermission(this@MainActivity)) showCarPicker() else dialog = Dialog.BT_EXPLAIN
-                    },
-                )
-                Box(Modifier.weight(1f)) {
-                    DriveScreen(onTalk = {
-                        DriveModeController.onUserTap(this@MainActivity) // a manual Drive Mode gets its full time again
-                        withMicStep { SafeDrive.voice.startListening() }
-                    })
-                }
-            }
+            MainScreen(
+                driveOn = drive.on,
+                carName = car?.name,
+                perms = perms,
+                onToggle = { on ->
+                    if (on) withNotificationStep(store) { DriveModeController.onEvent(this@MainActivity, DriveEvent.ManualOn) }
+                    else DriveModeController.onEvent(this@MainActivity, DriveEvent.ManualOff)
+                },
+                onOpenDrive = { startActivity(Intent(this@MainActivity, DriveActivity::class.java)) },
+                onChooseCar = {
+                    if (BluetoothAccess.hasPermission(this@MainActivity)) showCarPicker() else dialog = Dialog.BT_EXPLAIN
+                },
+                onFix = { fixing = it },
+                onSettings = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
+            )
 
             fixing?.let { feature ->
                 PermissionExplainDialog(
@@ -190,23 +139,8 @@ class MainActivity : ComponentActivity() {
                         afterNotificationStep()
                     },
                 )
-                Dialog.MIC_EXPLAIN -> PermissionExplainDialog(
-                    text = "כדי לשמוע אותך (\"כן\", \"שלח\", הכתבה), SafeDrive צריכה גישה למיקרופון. היא מקשיבה רק אחרי צפצוף, כשהיא שואלת אותך או כשלחצת על העיגול. הקול לא נשמר.",
-                    confirm = "המשך",
-                    onConfirm = {
-                        dialog = Dialog.NONE
-                        micAsked = true
-                        askMic.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    onDismiss = {
-                        dialog = Dialog.NONE
-                        micAsked = true
-                        afterMicStep()
-                        afterMicStep = {}
-                    },
-                )
             }
-        }
+        } }
     }
 
     override fun onResume() {
@@ -241,41 +175,5 @@ class MainActivity : ComponentActivity() {
 
     private fun openAppSettings() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-    }
-}
-
-/**
- * טיוטה ראשונה של מסך הנהיגה: עיגול שמשנה צבע לפי onStateChange, לחיצה בכל מקום = התחל להקשיב.
- * [onTalk] lets MainActivity ask for the microphone before the first listen.
- */
-@Composable
-fun DriveScreen(onTalk: () -> Unit = { SafeDrive.voice.startListening() }, onState: (VoiceState) -> Unit = {}) {
-    var state by remember { mutableStateOf(VoiceState.IDLE) }
-
-    DisposableEffect(Unit) {
-        SafeDrive.voice.setStateListener { state = it; onState(it) }
-        onDispose { SafeDrive.voice.setStateListener(null) }
-    }
-
-    val (color, label) = when (state) {
-        VoiceState.IDLE -> Color(0xFF616161) to "ממתין"
-        VoiceState.LISTENING -> Color(0xFF1E88E5) to "מקשיב..."
-        VoiceState.THINKING -> Color(0xFF8E24AA) to "חושב..."
-        VoiceState.SPEAKING -> Color(0xFF43A047) to "מדבר"
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF121212))
-            .clickable { onTalk() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(240.dp).background(color, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(label, color = Color.White, fontSize = 28.sp)
-        }
     }
 }

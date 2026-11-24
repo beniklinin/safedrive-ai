@@ -4,11 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,8 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,9 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.safedrive.contract.SafeDrive
 import com.safedrive.contract.VoiceState
 import com.safedrive.system.BluetoothAccess
@@ -39,6 +34,13 @@ import com.safedrive.system.DriveModeController
 import com.safedrive.system.Feature
 import com.safedrive.system.PermissionState
 import com.safedrive.system.SettingsStore
+import com.safedrive.ui.components.BodyText
+import com.safedrive.ui.components.HintText
+import com.safedrive.ui.components.NightCard
+import com.safedrive.ui.components.PrimaryButton
+import com.safedrive.ui.components.SecondaryButton
+import com.safedrive.ui.theme.Night
+import com.safedrive.ui.theme.NightTheme
 
 /**
  * First run (SPEC 5): safety → permissions, each with its reason → car → a short voice trial.
@@ -59,7 +61,7 @@ class OnboardingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         SafeDrive.init(this)
         DriveModeController.init(this)
-        setContent {
+        setContent { NightTheme {
             val car by DriveModeController.car.collectAsState()
             OnboardingContent(
                 step = step,
@@ -82,7 +84,7 @@ class OnboardingActivity : ComponentActivity() {
                     onDismiss = { pickerDevices = null },
                 )
             }
-        }
+        } }
     }
 
     override fun onResume() {
@@ -115,10 +117,15 @@ fun OnboardingContent(
     onVoiceState: (VoiceState) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF121212)).padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("שלב ${step + 1} מתוך ${OnboardingActivity.LAST_STEP + 1}", color = Color(0xFF90A4AE), fontSize = 16.sp)
+        AppLogo()
+        Text(
+            "שלב ${step + 1} מתוך ${OnboardingActivity.LAST_STEP + 1}",
+            style = MaterialTheme.typography.labelMedium,
+            color = Night.Accent,
+        )
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -135,31 +142,32 @@ fun OnboardingContent(
             OnboardingActivity.LAST_STEP -> "סיום"
             else -> "המשך"
         }
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp)) { Text(primary, fontSize = 22.sp) }
+        PrimaryButton(primary, onNext, modifier = Modifier.fillMaxWidth(), height = 64.dp)
         if (step in 1 until OnboardingActivity.LAST_STEP) {
-            TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("דלג", fontSize = 18.sp) }
+            TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("דלג", style = MaterialTheme.typography.labelLarge, color = Night.TextMuted)
+            }
         }
     }
 }
 
 @Composable
-private fun Title(text: String) = Text(text, color = Color.White, fontSize = 28.sp)
-
-@Composable
-private fun Body(text: String) = Text(text, color = Color(0xFFCFD8DC), fontSize = 20.sp)
+private fun Title(text: String) = Text(text, style = MaterialTheme.typography.headlineLarge, color = Night.Text)
 
 @Composable
 private fun SafetyStep() {
     Title("קודם כול, הכביש")
-    Body("בזמן נסיעה מסתכלים על הכביש. SafeDrive מקריאה לך הודעות ועונה בקול, כך שלא צריך לגעת בטלפון.")
-    Body("תשובה נשלחת רק אחרי שאמרת במפורש \"שלח\" או \"כן\". שתיקה או תשובה לא ברורה = לא נשלח.")
-    Body("המסך מציג רק מצב (מקשיב, מדבר), לא את תוכן ההודעות.")
+    NightCard {
+        BodyText("בזמן נסיעה מסתכלים על הכביש. SafeDrive מקריאה לך הודעות ועונה בקול, כך שלא צריך לגעת בטלפון.")
+        BodyText("תשובה נשלחת רק אחרי שאמרת במפורש \"שלח\" או \"כן\". שתיקה או תשובה לא ברורה = לא נשלח.")
+        BodyText("המסך מציג רק מצב (מקשיב, מדבר), לא את תוכן ההודעות.")
+    }
 }
 
 @Composable
 private fun PermissionsStep(perms: PermissionState, onGrant: (Feature) -> Unit) {
     Title("הרשאות")
-    Body("כל הרשאה מפעילה פונקציה אחת. אם לא תאשר, רק הפונקציה הזאת תכבה. אפשר לאשר אחר כך במסך הראשי.")
+    HintText("כל הרשאה מפעילה פונקציה אחת. אם לא תאשר, רק הפונקציה הזאת תכבה. אפשר לאשר אחר כך במסך הראשי.")
     PermissionRow(Feature.READ_MESSAGES, perms.notificationAccess) { onGrant(Feature.READ_MESSAGES) }
     PermissionRow(Feature.LISTEN, perms.mic) { onGrant(Feature.LISTEN) }
     PermissionRow(Feature.CAR_DETECTION, perms.bluetooth) { onGrant(Feature.CAR_DETECTION) }
@@ -169,14 +177,18 @@ private fun PermissionsStep(perms: PermissionState, onGrant: (Feature) -> Unit) 
 @Composable
 private fun CarStep(bluetooth: Boolean, carName: String?, onChooseCar: () -> Unit) {
     Title("הרכב שלך")
-    if (!bluetooth) {
-        Body("בלי Bluetooth אי אפשר לזהות את הרכב. מפעילים את מצב הנהיגה ידנית במסך הראשי, והוא נכבה לבד אחרי שעה.")
-        return
-    }
-    Body("בחר את מכשיר ה-Bluetooth של הרכב. מצב הנהיגה יופעל לבד כשהטלפון מתחבר אליו, וייכבה כשהוא מתנתק.")
-    Body(carName?.let { "נבחר: $it" } ?: "עוד לא נבחר רכב")
-    OutlinedButton(onClick = onChooseCar, modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp)) {
-        Text(if (carName == null) "בחירת רכב" else "החלפת רכב", fontSize = 20.sp)
+    NightCard {
+        if (!bluetooth) {
+            BodyText("בלי Bluetooth אי אפשר לזהות את הרכב. מפעילים את מצב הנהיגה ידנית במסך הראשי, והוא נכבה לבד אחרי שעה.")
+            return@NightCard
+        }
+        BodyText("בחר את מכשיר ה-Bluetooth של הרכב. מצב הנהיגה יופעל לבד כשהטלפון מתחבר אליו, וייכבה כשהוא מתנתק.")
+        Text(
+            carName?.let { "נבחר: $it" } ?: "עוד לא נבחר רכב",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (carName != null) Night.Accent else Night.TextMuted,
+        )
+        SecondaryButton(if (carName == null) "בחירת רכב" else "החלפת רכב", onChooseCar, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -184,15 +196,14 @@ private fun CarStep(bluetooth: Boolean, carName: String?, onChooseCar: () -> Uni
 private fun VoiceStep(mic: Boolean, trial: TrialResult, onTalk: () -> Unit, onVoiceState: (VoiceState) -> Unit) {
     Title("ניסיון קולי")
     if (!mic) {
-        Body("בלי מיקרופון אי אפשר לנסות עכשיו. אפשר לאשר אותו אחר כך במסך הראשי.")
+        NightCard { BodyText("בלי מיקרופון אי אפשר לנסות עכשיו. אפשר לאשר אותו אחר כך במסך הראשי.") }
         return
     }
-    Body("לחץ על העיגול ותגיד \"כן\". SafeDrive תענה לך בקול.")
-    Box(Modifier.fillMaxWidth().height(300.dp)) { DriveScreen(onTalk = onTalk, onState = onVoiceState) }
-    Spacer(Modifier.height(8.dp))
+    HintText("לחץ על העיגול ותגיד \"כן\". SafeDrive תענה לך בקול.")
+    Box(Modifier.fillMaxWidth().height(320.dp)) { DriveScreen(onTalk = onTalk, onState = onVoiceState) }
     when (trial) {
-        TrialResult.SUCCESS -> Body("עובד! שמעתי אותך.")
-        TrialResult.NOT_HEARD -> Body("לא שמעתי. נסה שוב, קצת יותר קרוב לטלפון.")
+        TrialResult.SUCCESS -> Text("עובד! שמעתי אותך.", style = MaterialTheme.typography.titleLarge, color = Night.Accent)
+        TrialResult.NOT_HEARD -> BodyText("לא שמעתי. נסה שוב, קצת יותר קרוב לטלפון.")
         TrialResult.WAITING, TrialResult.LISTENING -> Unit
     }
 }
