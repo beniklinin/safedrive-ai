@@ -98,6 +98,8 @@ brain), "what goes to the cloud", and "delete all data" (`DriveModeController.wi
 `ActivityManager.clearApplicationUserData()`, which deletes every app file, including the partner's
 records, and revokes permissions; fallback: delete `filesDir`/`cacheDir` and kill the process). `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
+The debug test screens ("Reply Debug", "Voice Debug") have their own amber wrench launcher icon
+(`app/src/debug/res/`), so they can't be mistaken for the app.
 
 ## Branches
 
