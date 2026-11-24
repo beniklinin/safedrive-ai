@@ -393,6 +393,73 @@ class DialogEngineTest {
         assertTrue("A ($first) before B ($second): ${speaker.said}", second > first)
     }
 
+    // ------------------------------------------------------------ issue #25: "תשלח את הטיוטה"
+
+    @Test fun sendDraftWithOneDraftSendsItAndRemovesIt() = runTest {
+        val r = Rig("תשלח את הטיוטה", "כן")
+        r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+        r.engine.handleUserTurn()
+        assertEquals(listOf("wa-1" to "אני בדרך"), r.sent)
+        assertTrue(r.speaker.said.contains("לשלוח לאמא: \"אני בדרך\"?")) // full read-back first
+        assertEquals(null, r.stores.latestReplyDraft())
+        assertTrue(r.ai.intentCalls.isEmpty()) // exact phrase: local, no model
+    }
+
+    @Test fun sendDraftWithNoDraftsSaysSo() = runTest {
+        val r = Rig("תשלח את הטיוטה")
+        r.engine.handleUserTurn()
+        assertTrue(r.speaker.said.contains("אין טיוטה שמורה."))
+        assertTrue(r.sent.isEmpty())
+    }
+
+    @Test fun sendDraftWithoutApprovalKeepsTheDraft() = runTest {
+        for (answers in listOf(listOf(null), listOf("רגע", null), listOf("לא בסדר"))) {
+            val r = Rig("תשלח את הטיוטה", *answers.toTypedArray())
+            r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+            r.engine.handleUserTurn()
+            assertTrue("$answers sent", r.sent.isEmpty())
+            assertEquals("$answers", "אני בדרך", r.stores.latestReplyDraft()?.text) // never deleted without a send
+        }
+    }
+
+    @Test fun sendDraftReadsBackTheNewestOfTwo() = runTest {
+        var t = 0L
+        val stores = InMemoryStores(now = { t })
+        val speaker = FakeSpeaker()
+        val sender = TestSender()
+        val engine = DialogEngine(speaker, ScriptedEars("שלח את מה ששמרת", "שלח"), FakeAi(), { sender }, stores, stores, StateListener { })
+        stores.saveDraft("wa-old", "ישנה", "דני"); t = 1_000
+        stores.saveDraft("wa-new", "חדשה", "אמא"); t = 2_000
+        stores.saveDraft("new:אבא", "הודעה חדשה", "אבא") // a new conversation: can't be sent as a reply
+        engine.handleUserTurn()
+        assertTrue(speaker.said.contains("לשלוח לאמא: \"חדשה\"?"))
+        assertEquals(listOf("wa-new" to "חדשה"), sender.sent)
+    }
+
+    @Test fun sendDraftWhoseReplyActionIsGoneStaysSaved() = runTest {
+        val r = Rig("תשלח את הטיוטה", "שלח")
+        r.sender.succeed = false
+        r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+        r.engine.handleUserTurn()
+        assertEquals(1, r.sent.size) // one attempt
+        assertTrue(r.speaker.said.contains("אי אפשר לשלוח את הטיוטה הזו יותר. היא נשארת שמורה."))
+        assertEquals("אני בדרך", r.stores.latestReplyDraft()?.text)
+    }
+
+    @Test fun sendDraftViaTheIntentModel() = runTest {
+        val r = Rig("את התשובה ששמרת כטיוטה תשלח", "יאללה שלח")
+        r.ai.intentResult = IntentResult(Intents.SEND_DRAFT, confidence = 0.9)
+        r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+        r.engine.handleUserTurn()
+        assertEquals(listOf("wa-1" to "אני בדרך"), r.sent)
+    }
+
+    @Test fun silenceAfterAFreshReplyMakesItTheDraftToSendLater() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", null)
+        r.engine.handleIncoming(mom)
+        assertEquals(Draft("wa-1", "אמא", "draft:תגיד לה שאני בדרך", r.stores.latestReplyDraft()!!.savedAt), r.stores.latestReplyDraft())
+    }
+
     // ------------------------------------------------------------ user turns, notes, failures
 
     @Test fun dictatedReminderIsConfirmedAndSaved() = runTest {

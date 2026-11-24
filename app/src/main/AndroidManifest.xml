@@ -31,7 +31,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.SafeDrive">
         <activity
             android:name=".ui.MainActivity"
             android:exported="true">
@@ -40,6 +40,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- First-run wizard (SPEC 5); MainActivity opens it until it is finished. -->
+        <activity
+            android:name=".ui.OnboardingActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false" />
+
+        <!-- Drive screen (SPEC 5), opened from the main screen. -->
+        <activity
+            android:name=".ui.DriveActivity"
+            android:exported="false" />
 
         <service
             android:name=".system.SafeDriveNotificationListener"
@@ -71,6 +85,11 @@
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
+
+        <!-- Manual Drive Mode time limit (DECISIONS 2026-11-23). Only our own alarm sends it. -->
+        <receiver
+            android:name=".system.DriveModeTimeoutReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
