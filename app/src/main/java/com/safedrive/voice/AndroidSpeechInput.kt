@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -45,11 +47,14 @@ class AndroidSpeechInput(
         }
         focus.acquire()
         try {
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) // "recording started" cue (spec 2.7)
+            cue(ListenCue.OPEN) // "recording started" (spec 2.7), plus a short vibration
             delay(300) // let the beep (and any TTS tail) fade before the recognizer opens the mic
             // A blank result inside the start window (recognizer fired on the beep / TTS tail and
             // timed out before the driver began) restarts the recognizer instead of ending the listen.
-            listenUntilSpeech(timeoutMs, SystemClock::elapsedRealtime) { remaining -> recognizeOnce(mode, remaining) }
+            val text = listenUntilSpeech(timeoutMs, SystemClock::elapsedRealtime) { remaining -> recognizeOnce(mode, remaining) }
+            // Mic closed: heard / nothing. Not on an exception (no reception, barge-in): see ListenCues.
+            cue(ListenCues.after(text))
+            text
         } finally {
             focus.release()
         }
@@ -114,6 +119,16 @@ class AndroidSpeechInput(
             result.complete(null)
             main.post { r.cancel() } // barge-in / Drive Mode off while listening
             throw e
+        }
+    }
+
+    private fun cue(c: ListenCue) {
+        tone.startTone(c.tone, c.durationMs)
+        if (c.vibrateMs > 0) {
+            // VIBRATE is an install-time permission; a device without a vibrator just skips it.
+            context.getSystemService(Vibrator::class.java)
+                ?.takeIf { it.hasVibrator() }
+                ?.vibrate(VibrationEffect.createOneShot(c.vibrateMs, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
 
