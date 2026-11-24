@@ -6,7 +6,6 @@ import android.util.Log
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,13 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,13 +26,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.safedrive.system.BluetoothAccess
 import com.safedrive.system.Car
 import com.safedrive.system.DriveModeController
@@ -44,6 +37,14 @@ import com.safedrive.system.Features
 import com.safedrive.system.MessageSettings
 import com.safedrive.system.PermissionState
 import com.safedrive.system.SettingsStore
+import com.safedrive.ui.components.BodyText
+import com.safedrive.ui.components.HintText
+import com.safedrive.ui.components.NightCard
+import com.safedrive.ui.components.NightSwitchRow
+import com.safedrive.ui.components.SecondaryButton
+import com.safedrive.ui.theme.Night
+import com.safedrive.ui.theme.NightTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 /** Settings (SPEC 5, 7): car, active message apps, muted groups, privacy and "delete all data". */
 class SettingsActivity : ComponentActivity() {
@@ -70,7 +71,7 @@ class SettingsActivity : ComponentActivity() {
         whatsapp = store.whatsappEnabled
         sms = store.smsEnabled
         muteGroups = store.muteGroups
-        setContent {
+        setContent { NightTheme {
             val car by DriveModeController.car.collectAsState()
             SettingsContent(
                 carName = car?.name,
@@ -106,7 +107,7 @@ class SettingsActivity : ComponentActivity() {
             if (confirmWipe) {
                 WipeDialog(onConfirm = { wipeAndExit() }, onDismiss = { confirmWipe = false })
             }
-        }
+        } }
     }
 
     override fun onResume() {
@@ -153,43 +154,52 @@ fun SettingsContent(
     onWipe: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF121212)).verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("הגדרות", color = Color.White, fontSize = 28.sp)
+        Text("הגדרות", style = MaterialTheme.typography.headlineLarge, color = Night.Text)
 
-        Section("רכב")
-        Body(carName?.let { "הרכב: $it" } ?: "לא נבחר רכב")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onChooseCar, modifier = Modifier.heightIn(min = 56.dp)) {
-                Text(if (carName == null) "בחירת רכב" else "החלפת רכב", fontSize = 18.sp)
-            }
-            if (carName != null) {
-                OutlinedButton(onClick = onRemoveCar, modifier = Modifier.heightIn(min = 56.dp)) { Text("הסרת רכב", fontSize = 18.sp) }
+        NightCard {
+            CardTitle("רכב")
+            BodyText(carName?.let { "הרכב: $it" } ?: "לא נבחר רכב")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SecondaryButton(if (carName == null) "בחירת רכב" else "החלפת רכב", onChooseCar)
+                if (carName != null) SecondaryButton("הסרת רכב", onRemoveCar)
             }
         }
 
-        Section("אפליקציות הודעות פעילות")
-        SwitchRow("WhatsApp", whatsapp, "switchWhatsapp", onWhatsapp)
-        SwitchRow("SMS", sms, "switchSms", onSms)
+        NightCard {
+            CardTitle("אפליקציות הודעות פעילות")
+            NightSwitchRow("WhatsApp", whatsapp, "switchWhatsapp", onWhatsapp)
+            NightSwitchRow("SMS", sms, "switchSms", onSms)
+        }
 
-        Section("קבוצות")
-        SwitchRow("השתקת הודעות מקבוצות", muteGroups, "switchMuteGroups", onMuteGroups)
-        Hint("פעיל כברירת מחדל: הודעות מקבוצות לא מוקראות בכלל. אם תכבה, הן יוקראו, אבל לקבוצות אי אפשר לענות בקול.")
+        NightCard {
+            CardTitle("קבוצות")
+            NightSwitchRow("השתקת הודעות מקבוצות", muteGroups, "switchMuteGroups", onMuteGroups)
+            HintText("פעיל כברירת מחדל: הודעות מקבוצות לא מוקראות בכלל. אם תכבה, הן יוקראו, אבל לקבוצות אי אפשר לענות בקול.")
+        }
 
-        Section("פרטיות")
-        Body("מה נשלח לענן?")
-        Hint("• הדיבור שלך עובר לזיהוי הדיבור של Google בטלפון, וייתכן שהוא מעובד בענן של Google.")
-        Hint("• מה שאמרת, כטקסט, עובר לשרת שלנו ומשם לספק ה-AI כשצריך להבין בקשה שאינה פקודה פשוטה.")
-        Hint("• כשמבקשים לסכם הודעה או לנסח תשובה, הטקסט שלה ושם השולח עוברים לשרת שלנו ומשם לספק ה-AI. ההקראה עצמה נעשית בטלפון.")
-        Hint("• השרת שלנו לא שומר שום הודעה ושום הקלטה.")
-        Hint("• בטלפון נשמרים רק הרכב שבחרת, ההגדרות, והרשומות שהכתבת (פתקים, תזכורות, משימות). הודעות שמגיעות אליך לא נשמרות.")
-        if (missing.isEmpty()) Hint("כל ההרשאות מאושרות.") else MissingPermissionsBar(missing, onFix)
+        NightCard {
+            CardTitle("פרטיות")
+            BodyText("מה נשלח לענן?")
+            HintText("• הדיבור שלך עובר לזיהוי הדיבור של Google בטלפון, וייתכן שהוא מעובד בענן של Google.")
+            HintText("• מה שאמרת, כטקסט, עובר לשרת שלנו ומשם לספק ה-AI כשצריך להבין בקשה שאינה פקודה פשוטה.")
+            HintText("• כשמבקשים לסכם הודעה או לנסח תשובה, הטקסט שלה ושם השולח עוברים לשרת שלנו ומשם לספק ה-AI. ההקראה עצמה נעשית בטלפון.")
+            HintText("• השרת שלנו לא שומר שום הודעה ושום הקלטה.")
+            HintText("• בטלפון נשמרים רק הרכב שבחרת, ההגדרות, והרשומות שהכתבת (פתקים, תזכורות, משימות). הודעות שמגיעות אליך לא נשמרות.")
+            if (missing.isEmpty()) {
+                Text("כל ההרשאות מאושרות.  ✓", style = MaterialTheme.typography.bodyLarge, color = Night.Accent)
+            }
+        }
+        MissingPermissionsBar(missing, onFix)
+
         Button(
             onClick = onWipe,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C)),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("wipeButton"),
-        ) { Text("מחיקת כל הנתונים", fontSize = 20.sp) }
+            shape = RoundedCornerShape(24.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Night.Danger, contentColor = Night.Bg),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("wipeButton"),
+        ) { Text("מחיקת כל הנתונים", style = MaterialTheme.typography.labelLarge) }
     }
 }
 
@@ -197,39 +207,25 @@ fun SettingsContent(
 fun WipeDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("למחוק את כל הנתונים?") },
+        title = { Text("למחוק את כל הנתונים?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
                 "יימחקו הרכב, ההגדרות והרשומות שהכתבת (פתקים, תזכורות, משימות), וההרשאות שאישרת יבוטלו. מצב הנהיגה ייכבה והאפליקציה תיסגר. בפתיחה הבאה תתחיל מההתחלה.",
-                fontSize = 18.sp,
+                style = MaterialTheme.typography.bodyLarge,
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("למחוק", fontSize = 18.sp, color = Color(0xFFE57373)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול", fontSize = 18.sp) } },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("למחוק", style = MaterialTheme.typography.labelLarge, color = Night.Danger)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("ביטול", style = MaterialTheme.typography.labelLarge, color = Night.TextMuted)
+            }
+        },
     )
 }
 
 @Composable
-private fun Section(text: String) = Text(text, color = Color(0xFF90CAF9), fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
-
-@Composable
-private fun Body(text: String) = Text(text, color = Color.White, fontSize = 18.sp)
-
-@Composable
-private fun Hint(text: String) = Text(text, color = Color(0xFFB0BEC5), fontSize = 16.sp)
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, color = Color.White, fontSize = 18.sp)
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
+private fun CardTitle(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, color = Night.Accent)

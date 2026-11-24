@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: merged into the main manifest, never shipped in release. -->
+<!-- Debug builds only: merged into the main manifest, never shipped in release.
+     All test screens use the amber wrench icon (res/mipmap-anydpi/ic_launcher_debug) and short
+     labels, so on the home screen they can't be mistaken for the app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
@@ -7,7 +9,9 @@
         <activity
             android:name=".system.DebugReplyActivity"
             android:exported="true"
-            android:label="SafeDrive Debug"
+            android:label="Reply Debug"
+            android:icon="@mipmap/ic_launcher_debug"
+            android:roundIcon="@mipmap/ic_launcher_debug"
             android:taskAffinity="com.safedrive.debugpanel">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -19,7 +23,9 @@
         <activity
             android:name=".voice.debug.VoiceDebugActivity"
             android:exported="true"
-            android:label="SafeDrive Voice Debug"
+            android:label="Voice Debug"
+            android:icon="@mipmap/ic_launcher_debug"
+            android:roundIcon="@mipmap/ic_launcher_debug"
             android:taskAffinity="com.safedrive.voicedebug"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
             <intent-filter>
@@ -32,7 +38,9 @@
         <activity
             android:name=".voice.debug.SttBenchActivity"
             android:exported="true"
-            android:label="SafeDrive STT Bench"
+            android:label="STT Bench"
+            android:icon="@mipmap/ic_launcher_debug"
+            android:roundIcon="@mipmap/ic_launcher_debug"
             android:taskAffinity="com.safedrive.sttbench">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
