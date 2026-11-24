@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Logo "S road inside D", drawn in a 64x64 box, scaled 66/64 and centered in the 66dp safe zone
+         (21dp margin on each side of the 108dp canvas). -->
+    <group
+        android:scaleX="1.03125"
+        android:scaleY="1.03125"
+        android:translateX="21"
+        android:translateY="21">
+        <!-- D and S: dark stroke, no fill. -->
+        <path
+            android:name="d"
+            android:pathData="M14 11v42h15c14 0 23-8.5 23-21S43 11 29 11z"
+            android:strokeColor="@color/icon_on_accent"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:name="s"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_on_accent"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- Dashed center line on the S (dash 3, gap 3, width 1.5), as trimmed copies of the S path. -->
+        <path
+            android:name="dash1"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.0"
+            android:trimPathEnd="0.066" />
+        <path
+            android:name="dash2"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.132"
+            android:trimPathEnd="0.198" />
+        <path
+            android:name="dash3"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.264"
+            android:trimPathEnd="0.33" />
+        <path
+            android:name="dash4"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.396"
+            android:trimPathEnd="0.462" />
+        <path
+            android:name="dash5"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.528"
+            android:trimPathEnd="0.594" />
+        <path
+            android:name="dash6"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.66"
+            android:trimPathEnd="0.726" />
+        <path
+            android:name="dash7"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.792"
+            android:trimPathEnd="0.858" />
+        <path
+            android:name="dash8"
+            android:pathData="M39 20c-7 0-11 2.2-11 6.2s11 4.8 11 9.6-4 9.2-11 9.2"
+            android:strokeColor="@color/icon_accent"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:trimPathStart="0.924"
+            android:trimPathEnd="0.99" />
+    </group>
+</vector>
