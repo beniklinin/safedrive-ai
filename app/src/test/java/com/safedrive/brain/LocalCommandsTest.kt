@@ -150,6 +150,13 @@ class LocalCommandsTest {
         }
     }
 
+    // Issue #25: exact phrases → SendDraft locally; at "לשלוח?" they are not an approval.
+    @Test fun sendDraftPhrases() {
+        listOf("תשלח את הטיוטה", "שלח את הטיוטה", "תשלח את הטיוטה האחרונה", "שלח את מה ששמרת", "תשלח את מה ששמרת.")
+            .forEach { assertEquals(it, Command.SendDraft, LocalCommands.matchIdle(it)) }
+        assertEquals(SendDecision.AskAgain, LocalCommands.sendDecision("שלח את הטיוטה")) // "טיוטה" is unknown there
+    }
+
     // Issue #14: with nothing pending, the first-word rule must not turn requests into Yes / No.
     @Test fun idleUtterancesUseExactPhrasesOnly() {
         listOf("תקריא הודעות", "כן תקריא לי את ההודעות", "לא לשכוח לקנות חלב", "שלח לאמא שאני בדרך").forEach {
