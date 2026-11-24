@@ -70,6 +70,10 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 
 Don't edit files in the other developer's folders without coordinating.
 
+UI design: every screen uses the "Night" design language (`ui/theme/`, `ui/components/`, wrapped in
+`NightTheme {}`, always RTL). Load the project skill `night-design` before building or changing a
+screen; don't hard-code colors or font sizes in a screen.
+
 Drive Mode state lives only in `system/DriveModeController` (the brain hears about it via
 `Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
 A manual Drive Mode turns itself off after `BuildConfig.MANUAL_TIMEOUT_MIN` (60; `ManualTimer`,
