@@ -4,6 +4,7 @@ import com.safedrive.brain.RecordType
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -46,4 +47,26 @@ class ReminderPlanTest {
         assertNull(ReminderPlan.toMillis("", zone))
         assertNull(ReminderPlan.toMillis("23/11 08:00", zone))
     }
+
+    // ---------------------------------------------------------------- Beni's review of #30
+
+    @Test fun alarmsRingWithinATenMinuteWindow() = assertEquals(10 * 60_000L, ReminderNotice.WINDOW_MS)
+
+    @Test fun whileDrivingRemindersAreQuietWithNoHeadsUp() {
+        val driving = ReminderNotice.style(driving = true)
+        assertEquals(false, driving.urgent)
+        assertEquals(true, driving.silent)
+        val parked = ReminderNotice.style(driving = false)
+        assertEquals(true, parked.urgent)
+        assertEquals(false, parked.silent)
+        assertNotEquals(driving.channelId, parked.channelId) // channel importance can't change after creation
+    }
+
+    @Test fun eachReminderGetsItsOwnPendingIntentEvenWhenIdHashesCollide() {
+        assertEquals("Aa".hashCode(), "BB".hashCode()) // the collision the old requestCode allowed
+        assertNotEquals(ReminderNotice.dataUri("Aa"), ReminderNotice.dataUri("BB"))
+        assertEquals("safedrive://reminder/id-1", ReminderNotice.dataUri("id-1"))
+    }
+
+    @Test fun theLockScreenShowsNoReminderText() = assertEquals("תזכורת", ReminderNotice.PUBLIC_TITLE)
 }
