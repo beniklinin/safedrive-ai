@@ -3,7 +3,7 @@
 // shared by every provider, so the security rules hold whichever model answers.
 
 export const INTENTS = [
-  "read_messages", "read_records", "reply", "new_message", "note", "reminder", "task", "trip_log", "dnd", "unknown",
+  "read_messages", "read_records", "reply", "new_message", "note", "reminder", "task", "trip_log", "dnd", "send_draft", "unknown",
 ] as const;
 
 // ---------------------------------------------------------------- the app protocol (mirrors frontend ProxyAiClient)
@@ -120,6 +120,7 @@ Intents:
 - task: add items to a to-do/shopping list ("תוסיף לרשימה חלב ולחם"). text = the items, comma separated.
 - trip_log: a work-trip log entry ("נסיעה ללקוח ברחובות לתיקון שער"). text = the entry.
 - dnd: do-not-disturb ("אל תפריע לי עד שאגיע").
+- send_draft: send the reply draft saved earlier ("תשלח את הטיוטה", "שלח את מה ששמרת", "את התשובה ששמרת כטיוטה תשלח").
 - unknown: none of the above, or too unclear.
 
 Time: resolve relative Hebrew times against the current local time given in the request.

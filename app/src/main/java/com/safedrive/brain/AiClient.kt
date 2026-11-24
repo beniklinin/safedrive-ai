@@ -13,6 +13,7 @@ object Intents {
     const val TASK = "task"
     const val TRIP_LOG = "trip_log"
     const val DND = "dnd"
+    const val SEND_DRAFT = "send_draft"
     const val UNKNOWN = "unknown"
 }
 

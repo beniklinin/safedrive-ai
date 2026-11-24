@@ -11,6 +11,7 @@ sealed interface Command {
     data object Repeat : Command
     data object ReadRecords : Command
     data object Dictate : Command
+    data object SendDraft : Command
     data class Change(val instruction: String) : Command
 }
 
@@ -48,6 +49,11 @@ object LocalCommands {
         add(
             Command.Dictate, "תרשום", "רשום", "תרשמי", "תעשה פתק", "פתק", "יש לי רעיון",
             "תרשום פתק", "תכתוב פתק",
+        )
+        // Issue #25: exact phrases only (anything longer goes to the intent model).
+        add(
+            Command.SendDraft, "תשלח את הטיוטה", "שלח את הטיוטה", "תשלח את הטיוטה האחרונה",
+            "שלח את הטיוטה האחרונה", "שלח את מה ששמרת", "תשלח את מה ששמרת",
         )
     }
 
