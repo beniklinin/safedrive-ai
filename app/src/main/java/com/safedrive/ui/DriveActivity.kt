@@ -3,17 +3,25 @@ package com.safedrive.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.SafeDrive
+import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
+import kotlinx.coroutines.delay
 import com.safedrive.system.DriveModeController
 import com.safedrive.system.DriveModeService
 import com.safedrive.system.DriveSource
@@ -28,6 +36,12 @@ import com.safedrive.ui.theme.NightTheme
 class DriveActivity : ComponentActivity() {
     private var voiceState by mutableStateOf(VoiceState.IDLE)
     private var showMicExplain by mutableStateOf(false)
+
+    // Dialog phase (contract, #46): the latest one, and the last SENT / NO_SIGNAL with when it came.
+    private var latestPhase by mutableStateOf(DrivePhase.NONE)
+    private var heldPhase by mutableStateOf<DrivePhase?>(null)
+    private var heldAt by mutableLongStateOf(0L)
+    private var holdTick by mutableIntStateOf(0)
 
     // Microphone: moved here unchanged from MainActivity (asked in the wizard; this is the fallback).
     private var micAsked = false
@@ -59,11 +73,36 @@ class DriveActivity : ComponentActivity() {
             NightTheme {
                 val drive by DriveModeController.state.collectAsState()
                 DisposableEffect(Unit) {
-                    SafeDrive.voice.setStateListener { voiceState = it }
+                    SafeDrive.voice.setStateListener(object : StateListener {
+                        override fun onStateChange(state: VoiceState) {
+                            voiceState = state
+                        }
+
+                        override fun onPhase(phase: DrivePhase) {
+                            latestPhase = phase
+                            if (DriveUi.holdsOnScreen(phase)) {
+                                heldPhase = phase
+                                heldAt = SystemClock.elapsedRealtime()
+                            }
+                        }
+                    })
                     onDispose { SafeDrive.voice.setStateListener(null) }
+                }
+                // "נשלח ✓" / "אין קליטה" stay ~2 s even if NONE follows at once; then redraw.
+                LaunchedEffect(latestPhase, heldAt) {
+                    val left = DriveUi.PHASE_HOLD_MS - (SystemClock.elapsedRealtime() - heldAt)
+                    if (latestPhase == DrivePhase.NONE && heldPhase != null && left > 0) {
+                        delay(left)
+                        holdTick++
+                    }
+                }
+                // holdTick is a key, so the end of a hold computes the phase again.
+                val shownPhase = remember(latestPhase, heldPhase, heldAt, holdTick) {
+                    DriveUi.shownPhase(latestPhase, heldPhase, heldAt, SystemClock.elapsedRealtime())
                 }
                 DriveModeScreen(
                     state = voiceState,
+                    phase = shownPhase,
                     chip = when {
                         !drive.on -> "כבוי"
                         drive.source == DriveSource.CAR -> "מחובר לרכב"
