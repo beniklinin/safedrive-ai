@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.safedrive.brain.DialogLog
 import com.safedrive.brain.Transcript
+import com.safedrive.brain.metrics.LatencyStats
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.SourceApp
@@ -89,9 +90,15 @@ class VoiceDebugActivity : ComponentActivity() {
             val sent by sender.sent.collectAsStateWithLifecycle()
             var driving by remember { mutableStateOf(true) }
 
+            // SPEC 8: end of speech → start of the spoken reply, target 2.5 s (numbers only).
+            val latency = remember(lines) { LatencyStats.app.summary() }
+            val latencyLine = latency?.let {
+                "⏱ p50 ${it.p50}ms · p90 ${it.p90}ms · ${(it.withinTarget * 100).toInt()}% ≤ 2.5s (${it.count})"
+            }
+
             DebugScreen(
                 state = state,
-                log = lines,
+                log = listOfNotNull(latencyLine) + lines,
                 sent = sent,
                 driving = driving,
                 onDriving = {
