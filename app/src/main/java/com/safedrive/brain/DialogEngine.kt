@@ -369,9 +369,14 @@ class DialogEngine(
             speak("רשמתי ${describeRecord(type, text, r.time)}. לשמור?")
             val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
             if (answer == null) {
-                // Records stay on the phone and send nothing, so silence may save (spec 2.7 auto-save).
-                notes.save(Record(type, text, r.time))
-                speak("שמרתי.")
+                // SPEC 2.7: "שמירה אחרי אישור. בפתקים בלבד אפשר להגדיר שמירה אוטומטית". A reminder, task
+                // or trip-log entry that is silently kept could ring or land in a list unexpectedly.
+                if (type == RecordType.NOTE) {
+                    notes.save(Record(type, text, r.time))
+                    speak("שמרתי.")
+                } else {
+                    speak("לא שמעתי אישור, לא שמרתי.")
+                }
                 return
             }
             when (val cmd = LocalCommands.match(answer)) {
@@ -388,8 +393,12 @@ class DialogEngine(
                 Command.Repeat -> Unit
                 else -> {
                     if (++misses >= 2) {
-                        notes.save(Record(type, text, r.time))
-                        speak("שמרתי, אפשר לערוך אחר כך.")
+                        if (type == RecordType.NOTE) { // same rule: only notes save without a yes
+                            notes.save(Record(type, text, r.time))
+                            speak("שמרתי, אפשר לערוך אחר כך.")
+                        } else {
+                            speak("לא הבנתי, לא שמרתי.")
+                        }
                         return
                     }
                     speak("לא הבנתי. לשמור? כן או לא.")
