@@ -1,5 +1,6 @@
 package com.safedrive.ui
 
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.VoiceState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,40 @@ class DriveUiTest {
                 assertTrue("$state: $text", text.split(" ").size <= 4)
             }
         }
+    }
+
+    private fun words(text: String) = text.split(" ").filter { it.isNotBlank() }.size
+
+    @Test fun everyPhaseLabelIsAtMostFourWords() {
+        for (state in VoiceState.entries) for (phase in DrivePhase.entries) {
+            val l = DriveUi.labels(state, phase)
+            for (text in listOf(l.orb, l.hint, l.big)) assertTrue("$state/$phase: $text", words(text) <= 4)
+        }
+    }
+
+    @Test fun aPhaseHintAndBigLineTogetherStayWithinFourWords() {
+        // Beni: "לשלוח?" + "אומרים כן או לא" read as one 5-word message; the pair must fit the rule.
+        for (phase in DrivePhase.entries - DrivePhase.NONE) {
+            val l = DriveUi.labels(VoiceState.LISTENING, phase)
+            assertTrue("$phase: ${l.big} ${l.hint}", words(l.big) + words(l.hint) <= 4)
+        }
+    }
+
+    @Test fun phaseWords() {
+        val confirm = DriveUi.labels(VoiceState.LISTENING, DrivePhase.CONFIRM_SEND)
+        assertEquals("לשלוח?", confirm.big)
+        assertEquals("כן / לא", confirm.hint)
+        assertEquals("נשלח ✓", DriveUi.labels(VoiceState.SPEAKING, DrivePhase.SENT).big)
+        assertEquals("אין קליטה", DriveUi.labels(VoiceState.SPEAKING, DrivePhase.NO_SIGNAL).big)
+    }
+
+    @Test fun theOrbWordFollowsTheVoiceStateNotThePhase() {
+        for (state in VoiceState.entries) for (phase in DrivePhase.entries)
+            assertEquals(DriveUi.labels(state).orb, DriveUi.labels(state, phase).orb)
+    }
+
+    @Test fun noPhaseMeansTodaysLabels() {
+        for (state in VoiceState.entries) assertEquals(DriveUi.labels(state), DriveUi.labels(state, DrivePhase.NONE))
     }
 
     @Test fun stopOnlyWhileBusy() {
