@@ -26,6 +26,9 @@ interface Speaker {
 interface Ears {
     /** @throws SpeechUnavailableException when recognition itself is down (no network for STT). */
     suspend fun listen(mode: ListenMode, timeoutMs: Long): String?
+
+    /** ms from the end of the driver's speech to the transcript, for the last listen; 0 if unknown. */
+    val lastRecognitionMs: Long get() = 0
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.safedrive.brain
 
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
@@ -7,6 +8,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,8 +77,13 @@ class DialogEngineTest {
         val sender = TestSender()
         val stores = InMemoryStores()
         val states = mutableListOf<VoiceState>()
+        val phases = mutableListOf<DrivePhase>()
         val engine = DialogEngine(
-            speaker, ears, ai, { sender }, stores, stores, StateListener { states += it },
+            speaker, ears, ai, { sender }, stores, stores,
+            object : StateListener {
+                override fun onStateChange(state: VoiceState) { states += state }
+                override fun onPhase(phase: DrivePhase) { phases += phase }
+            },
             now = { LocalDateTime.of(2026, 11, 13, 17, 0) },
         )
         val sent get() = sender.sent
@@ -332,6 +339,40 @@ class DialogEngineTest {
         assertEquals(1, second.sent.size)
     }
 
+    // ------------------------------------------------------------ SPEC 8: end of speech → start of the reply
+
+    @Test fun eachDriverTurnIsTimedFromEndOfSpeechToTheReply() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val ears = object : Ears {
+            private val answers = ArrayDeque(listOf<String?>("כן", "תגיד לה שאני בדרך", "שלח"))
+            override val lastRecognitionMs: Long get() = 800 // the recognizer's share after end of speech
+            override suspend fun listen(mode: ListenMode, timeoutMs: Long): String? = answers.removeFirstOrNull()
+        }
+        val ai = FakeAi().apply { delayMs = 1_500 } // drafting takes 1.5 s
+        val speaker = FakeSpeaker()
+        val engine = DialogEngine(
+            speaker, ears, ai, { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        // "כן" → message read at once (800); instruction → draft 1.5 s → read-back (2300); "שלח" → "נשלח." (800).
+        val s = stats.summary()!!
+        assertEquals(3, s.count)
+        assertEquals(800L, s.p50)
+        assertEquals(2_300L, s.p90)
+        assertEquals(1.0, s.withinTarget, 1e-9)
+    }
+
+    @Test fun silenceIsNotATimedTurn() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val engine = DialogEngine(
+            FakeSpeaker(), ScriptedEars(null), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        assertNull(stats.summary())
+    }
+
     // ------------------------------------------------------------ reading
 
     @Test fun longMessageIsSummarized() = runTest {
@@ -571,5 +612,64 @@ class DialogEngineTest {
         r.engine.handleIncoming(mom)
         assertEquals(VoiceState.IDLE, r.states.last())
         assertTrue(r.states.containsAll(listOf(VoiceState.SPEAKING, VoiceState.LISTENING, VoiceState.THINKING)))
+    }
+
+    // ------------------------------------------------------------ drive-screen phases (Beni, 25.11)
+
+    @Test fun phaseShowsConfirmThenSentOnlyAfterARealSend() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.SENT, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun refusalNeverReachesSent() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "לא")
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun aFailedSendNeverShowsSent() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.sender.succeed = false
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun silenceAtConfirmEndsWithoutSent() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", null)
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun changingTheDraftLeavesConfirmWhileRedrafting() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "תשנה לעשר דקות", "שלח")
+        r.engine.handleIncoming(mom)
+        assertEquals(
+            listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE, DrivePhase.CONFIRM_SEND, DrivePhase.SENT, DrivePhase.NONE),
+            r.phases,
+        )
+        assertEquals(1, r.sent.size)
+    }
+
+    @Test fun noReceptionShowsNoSignalThenClearsAtTheEnd() = runTest {
+        val phases = mutableListOf<DrivePhase>()
+        val engine = DialogEngine(
+            FakeSpeaker(), LosingSignalEars(), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(),
+            object : StateListener {
+                override fun onStateChange(state: VoiceState) {}
+                override fun onPhase(phase: DrivePhase) { phases += phase }
+            },
+        )
+        engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.NO_SIGNAL, DrivePhase.NONE), phases)
+    }
+
+    @Test fun aScreenThatIgnoresPhasesStillWorks() = runTest {
+        // The default onPhase does nothing: a plain lambda listener (today's screens) compiles and runs.
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        val plain = DialogEngine(FakeSpeaker(), ScriptedEars("כן", "x", "שלח"), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { })
+        plain.handleIncoming(mom)
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.sent.size)
     }
 }

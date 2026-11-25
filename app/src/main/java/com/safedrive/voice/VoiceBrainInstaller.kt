@@ -10,6 +10,7 @@ import com.safedrive.brain.ProxyAiClient
 import com.safedrive.brain.StateRelay
 import com.safedrive.brain.Transcript
 import com.safedrive.brain.records.Records
+import com.safedrive.voice.reminders.ReminderScheduler
 import com.safedrive.brain.VoiceController
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.SafeDrive
@@ -54,6 +55,7 @@ object VoiceBrainInstaller {
         val controller = build(context, { SafeDrive.sender }, log, transcript).controller
         SafeDrive.brain = controller
         SafeDrive.voice = controller
+        ReminderScheduler.start(context) // dictated reminders ring at their time (#28)
         installed = controller
         return controller
     }
@@ -76,7 +78,10 @@ object VoiceBrainInstaller {
         val drafts = InMemoryStores() // reply drafts: memory only (rule 1)
         val records = Records.repository(app.filesDir) // the driver's dictated records: kept on the phone (SPEC 2.7)
         val relay = StateRelay()
-        val engine = DialogEngine(tts, ears, ai, sender, drafts, records, relay, log, transcript = transcript)
+        val engine = DialogEngine(
+            tts, ears, ai, sender, drafts, records, relay, log,
+            transcript = transcript, latency = com.safedrive.brain.metrics.LatencyStats.app,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = VoiceController(engine, tts, scope, log, relay)
 
