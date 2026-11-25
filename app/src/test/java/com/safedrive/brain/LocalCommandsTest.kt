@@ -150,6 +150,13 @@ class LocalCommandsTest {
         }
     }
 
+    // #28 step 4: exact phrases → ReadRecords; "מה" alone is still Repeat.
+    @Test fun readRecordsPhrases() {
+        listOf("מה רשמתי היום?", "מה רשמתי", "תקריא את הרשומות", "מה יש לי ברשומות", "תקריא את הפתקים")
+            .forEach { assertEquals(it, Command.ReadRecords, LocalCommands.matchIdle(it)) }
+        assertEquals(Command.Repeat, LocalCommands.matchIdle("מה"))
+    }
+
     // Issue #25: exact phrases → SendDraft locally; at "לשלוח?" they are not an approval.
     @Test fun sendDraftPhrases() {
         listOf("תשלח את הטיוטה", "שלח את הטיוטה", "תשלח את הטיוטה האחרונה", "שלח את מה ששמרת", "תשלח את מה ששמרת.")

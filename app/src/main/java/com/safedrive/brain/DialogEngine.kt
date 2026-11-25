@@ -50,6 +50,7 @@ class DialogEngine(
         const val SUMMARY_WORDS = 40
         const val LOW_CONFIDENCE = 0.6
         private const val MAX_MISSES = 3
+        private const val MAX_READ_RECORDS = 5
     }
 
     private val pending = ArrayDeque<IncomingMessage>()
@@ -108,6 +109,7 @@ class DialogEngine(
                 lastSpoken?.let { speak(it) }
                 return
             }
+            Command.ReadRecords -> return readTodaysRecords()
             Command.Yes -> {
                 if (LocalCommands.isReadRequest(first)) return dispatch(IntentResult(Intents.READ_MESSAGES, confidence = 1.0))
                 speak("אין כרגע משהו לאשר.")
@@ -147,6 +149,7 @@ class DialogEngine(
     private suspend fun dispatch(r: IntentResult) {
         when (r.intent) {
             Intents.READ_MESSAGES -> readPending()
+            Intents.READ_RECORDS -> readTodaysRecords()
             Intents.REPLY -> {
                 val target = lastMessage
                 if (target == null || !target.canReply) speak("אין הודעה שאפשר לענות עליה.")
@@ -430,6 +433,21 @@ class DialogEngine(
         Intents.TRIP_LOG -> describeRecord(RecordType.TRIP_LOG, r.text.orEmpty(), null)
         Intents.DND -> "מצב אל תפריע"
         else -> describeRecord(RecordType.NOTE, r.text.orEmpty(), null)
+    }
+
+    /**
+     * "מה רשמתי היום?" (#28 step 4): today's records, newest first, at most [MAX_READ_RECORDS] read
+     * aloud. They are the driver's own words, so reading them while driving is fine; the full list
+     * is on the "הרשומות שלי" screen when the car is stopped.
+     */
+    private suspend fun readTodaysRecords() {
+        val today = notes.savedOn(now().toLocalDate())
+        if (today.isEmpty()) return speak("היום עוד לא רשמת כלום.")
+        val head = if (today.size == 1) "רשמת היום דבר אחד." else "רשמת היום ${today.size} דברים."
+        val items = today.take(MAX_READ_RECORDS).joinToString(" ") { describeRecord(it.type, it.text, it.time) + "." }
+        val rest = today.size - MAX_READ_RECORDS
+        val tail = if (rest > 0) " ועוד $rest. את השאר אפשר לראות במסך הרשומות כשהרכב עומד." else ""
+        speak("$head $items$tail")
     }
 
     private fun describeRecord(type: RecordType, text: String, time: String?): String = when (type) {

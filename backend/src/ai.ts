@@ -3,7 +3,7 @@
 // shared by every provider, so the security rules hold whichever model answers.
 
 export const INTENTS = [
-  "read_messages", "reply", "new_message", "note", "reminder", "task", "trip_log", "dnd", "send_draft", "unknown",
+  "read_messages", "read_records", "reply", "new_message", "note", "reminder", "task", "trip_log", "dnd", "send_draft", "unknown",
 ] as const;
 
 // ---------------------------------------------------------------- the app protocol (mirrors frontend ProxyAiClient)
@@ -112,6 +112,7 @@ Return one JSON object.
 
 Intents:
 - read_messages: wants to hear messages ("תקרא לי הודעות", "מה חדש?", "מי כתב לי?").
+- read_records: wants to hear what they dictated / noted today ("מה רשמתי היום?", "תקריא לי את הפתקים שלי").
 - reply: answer the most recent incoming message ("תענה לו שאני בדרך", "תגיד לה שבעוד חצי שעה", "תציע תשובה"). text = what to say, as spoken (e.g. "בעוד חצי שעה"), or null if they want a suggestion.
 - new_message: message to a named person ("תשלח לאופק שאני מאחר בעשר דקות"). contact = the name as spoken, text = the content.
 - note: free note or idea. text = the note.

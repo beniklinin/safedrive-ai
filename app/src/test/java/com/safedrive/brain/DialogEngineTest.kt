@@ -539,6 +539,44 @@ class DialogEngineTest {
         assertEquals(1, note.stores.records.size)
     }
 
+    // ------------------------------------------------------------ #28 step 4: "מה רשמתי היום?"
+
+    @Test fun readRecordsWithNothingToday() = runTest {
+        val r = Rig("מה רשמתי היום?")
+        r.engine.handleUserTurn()
+        assertTrue(r.speaker.said.contains("היום עוד לא רשמת כלום."))
+        assertTrue(r.ai.intentCalls.isEmpty()) // exact phrase: local
+    }
+
+    @Test fun readRecordsNewestFirst() = runTest {
+        val r = Rig("מה רשמתי היום")
+        r.stores.save(Record(RecordType.NOTE, "רעיון למבצע", null))
+        r.stores.save(Record(RecordType.REMINDER, "להתקשר לחשמלאי", "2026-11-14T08:00"))
+        r.engine.handleUserTurn()
+        val said = r.speaker.said.last()
+        assertTrue(said, said.startsWith("רשמת היום 2 דברים."))
+        assertTrue(said, said.indexOf("להתקשר לחשמלאי") in 0 until said.indexOf("רעיון למבצע")) // newest first
+        assertTrue(said, said.contains("תזכורת למחר ב-08:00: להתקשר לחשמלאי."))
+    }
+
+    @Test fun readRecordsReadsAtMostFiveAndPointsToTheScreen() = runTest {
+        val r = Rig("מה רשמתי")
+        repeat(7) { r.stores.save(Record(RecordType.NOTE, "פתק $it", null)) }
+        r.engine.handleUserTurn()
+        val said = r.speaker.said.last()
+        assertTrue(said, said.startsWith("רשמת היום 7 דברים."))
+        assertEquals(said, 5, Regex("פתק: פתק \\d").findAll(said).count())
+        assertTrue(said, said.endsWith("ועוד 2. את השאר אפשר לראות במסך הרשומות כשהרכב עומד."))
+    }
+
+    @Test fun readRecordsViaTheIntentModel() = runTest {
+        val r = Rig("תקריא לי מה הכתבתי לעצמי")
+        r.ai.intentResult = IntentResult(Intents.READ_RECORDS, confidence = 0.9)
+        r.stores.save(Record(RecordType.TASK, "חלב, לחם", null))
+        r.engine.handleUserTurn()
+        assertTrue(r.speaker.said.last().startsWith("רשמת היום דבר אחד."))
+    }
+
     @Test fun lowConfidenceReadsBackBeforeActing() = runTest {
         val r = Rig("תענה לו שאני בדרך", "לא")
         r.ai.intentResult = IntentResult(Intents.REPLY, text = "אני בדרך", confidence = 0.3)

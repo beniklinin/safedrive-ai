@@ -57,6 +57,9 @@ data class Record(val type: RecordType, val text: String, val time: String?)
 
 interface NoteStore {
     fun save(record: Record)
+
+    /** Records saved on [day] (local time), newest first: for "מה רשמתי היום?" (#28 step 4). */
+    fun savedOn(day: java.time.LocalDate): List<Record> = emptyList()
 }
 
 /**
@@ -100,6 +103,9 @@ class InMemoryStores(private val now: () -> Long = System::currentTimeMillis) : 
     override fun save(record: Record) {
         records += record
     }
+
+    /** Test double: no timestamps here, so every record counts as "today", newest first. */
+    override fun savedOn(day: java.time.LocalDate): List<Record> = records.reversed()
 }
 
 /**
