@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: merged into the main manifest, never shipped in release.
-     Both test screens use the amber wrench icon (res/mipmap-anydpi/ic_launcher_debug) and short
+     All test screens use the amber wrench icon (res/mipmap-anydpi/ic_launcher_debug) and short
      labels, so on the home screen they can't be mistaken for the app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -28,6 +28,20 @@
             android:roundIcon="@mipmap/ic_launcher_debug"
             android:taskAffinity="com.safedrive.voicedebug"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- STT comparison bench (#27): runs car recordings through the phone's recognizer. -->
+        <activity
+            android:name=".voice.debug.SttBenchActivity"
+            android:exported="true"
+            android:label="STT Bench"
+            android:icon="@mipmap/ic_launcher_debug"
+            android:roundIcon="@mipmap/ic_launcher_debug"
+            android:taskAffinity="com.safedrive.sttbench">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

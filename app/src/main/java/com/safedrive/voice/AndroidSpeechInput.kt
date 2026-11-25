@@ -60,12 +60,21 @@ class AndroidSpeechInput(
      * recognizer may finish up to [ListenMode.maxMs] (see [awaitSpeech]). Before, a hard 6 s cap
      * cancelled answers that started after ~3 s (issue #14).
      */
+    /** SPEC 8 latency: set in onEndOfSpeech, read in onResults (main thread only). */
+    private var speechEndedAt: Long? = null
+
+    override var lastRecognitionMs: Long = 0
+        private set
+
     private suspend fun recognizeOnce(mode: ListenMode, startTimeoutMs: Long): String? {
+        speechEndedAt = null
+        lastRecognitionMs = 0
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         val speechStarted = CompletableDeferred<Unit>()
         val result = CompletableDeferred<String?>()
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
+                lastRecognitionMs = speechEndedAt?.let { SystemClock.elapsedRealtime() - it } ?: 0
                 result.complete(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
             }
 
@@ -90,7 +99,9 @@ class AndroidSpeechInput(
             }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() {
+                speechEndedAt = SystemClock.elapsedRealtime()
+            }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
