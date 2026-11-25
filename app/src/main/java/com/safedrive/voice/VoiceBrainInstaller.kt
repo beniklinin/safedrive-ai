@@ -78,7 +78,10 @@ object VoiceBrainInstaller {
         val drafts = InMemoryStores() // reply drafts: memory only (rule 1)
         val records = Records.repository(app.filesDir) // the driver's dictated records: kept on the phone (SPEC 2.7)
         val relay = StateRelay()
-        val engine = DialogEngine(tts, ears, ai, sender, drafts, records, relay, log, transcript = transcript)
+        val engine = DialogEngine(
+            tts, ears, ai, sender, drafts, records, relay, log,
+            transcript = transcript, latency = com.safedrive.brain.metrics.LatencyStats.app,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = VoiceController(engine, tts, scope, log, relay)
 
