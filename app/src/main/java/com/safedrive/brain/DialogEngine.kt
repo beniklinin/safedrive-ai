@@ -33,6 +33,10 @@ class DialogEngine(
     private val timeouts: Timeouts = Timeouts(),
     private val now: () -> LocalDateTime = LocalDateTime::now,
     private val transcript: Transcript = Transcript { },
+    /** SPEC 8 timing log: one sample per driver turn (numbers only). */
+    private val latency: com.safedrive.brain.metrics.LatencyStats? = null,
+    /** Monotonic ms clock for the latency log (virtual time in tests). */
+    private val elapsed: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     data class Timeouts(
         // Time allowed to START speaking. Once speech begins, ListenMode.maxMs caps the listen.
@@ -377,9 +381,14 @@ class DialogEngine(
             speak("רשמתי ${describeRecord(type, text, r.time)}. לשמור?")
             val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
             if (answer == null) {
-                // Records stay on the phone and send nothing, so silence may save (spec 2.7 auto-save).
-                notes.save(Record(type, text, r.time))
-                speak("שמרתי.")
+                // SPEC 2.7: "שמירה אחרי אישור. בפתקים בלבד אפשר להגדיר שמירה אוטומטית". A reminder, task
+                // or trip-log entry that is silently kept could ring or land in a list unexpectedly.
+                if (type == RecordType.NOTE) {
+                    notes.save(Record(type, text, r.time))
+                    speak("שמרתי.")
+                } else {
+                    speak("לא שמעתי אישור, לא שמרתי.")
+                }
                 return
             }
             when (val cmd = LocalCommands.match(answer)) {
@@ -396,8 +405,12 @@ class DialogEngine(
                 Command.Repeat -> Unit
                 else -> {
                     if (++misses >= 2) {
-                        notes.save(Record(type, text, r.time))
-                        speak("שמרתי, אפשר לערוך אחר כך.")
+                        if (type == RecordType.NOTE) { // same rule: only notes save without a yes
+                            notes.save(Record(type, text, r.time))
+                            speak("שמרתי, אפשר לערוך אחר כך.")
+                        } else {
+                            speak("לא הבנתי, לא שמרתי.")
+                        }
                         return
                     }
                     speak("לא הבנתי. לשמור? כן או לא.")
@@ -471,7 +484,17 @@ class DialogEngine(
         state.onPhase(p)
     }
 
+    /** Set when the driver was heard; the next spoken reply closes the measurement. */
+    private var heardAt: Long? = null
+    private var recognitionMs: Long = 0
+
     private suspend fun speak(text: String) {
+        heardAt?.let { start ->
+            val ms = recognitionMs + (elapsed() - start)
+            heardAt = null
+            latency?.record(ms)
+            log.log("⏱ reply after ${ms}ms (stt ${recognitionMs}ms)")
+        }
         state.onStateChange(VoiceState.SPEAKING)
         log.log("🔊 speaking (${text.length} chars)")
         transcript.line("🔊 $text")
@@ -494,6 +517,12 @@ class DialogEngine(
         }
         if (heard != null && phase == DrivePhase.NO_SIGNAL) phase(DrivePhase.NONE) // reception is back
         log.log(if (heard == null) "🎤 silence" else "🎤 heard (${heard.length} chars)")
+        if (heard != null) {
+            heardAt = elapsed()
+            recognitionMs = ears.lastRecognitionMs
+        } else {
+            heardAt = null // silence: no driver turn to measure
+        }
         transcript.line("🎤 ${heard ?: "(שקט)"}")
         return heard
     }

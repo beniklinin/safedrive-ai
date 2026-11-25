@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Dictated reminders (#28): re-create their alarms after a reboot. Install-time, no prompt. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -13,6 +15,8 @@
 
     <!-- voice/ + brain/: speech recognition and the AI backend. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Install-time (never asked): a short vibration when the mic opens (voice/ListenCues). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Android 11+ package visibility: needed to find the speech recognizer and TTS engines. -->
@@ -83,6 +87,17 @@
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+        <!-- Dictated reminders (#28 step 2): ring at their time, and come back after a reboot. -->
+        <receiver
+            android:name=".voice.reminders.ReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".voice.reminders.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 

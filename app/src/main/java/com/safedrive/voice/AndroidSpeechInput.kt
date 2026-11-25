@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -45,11 +47,14 @@ class AndroidSpeechInput(
         }
         focus.acquire()
         try {
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) // "recording started" cue (spec 2.7)
+            cue(ListenCue.OPEN) // "recording started" (spec 2.7), plus a short vibration
             delay(300) // let the beep (and any TTS tail) fade before the recognizer opens the mic
             // A blank result inside the start window (recognizer fired on the beep / TTS tail and
             // timed out before the driver began) restarts the recognizer instead of ending the listen.
-            listenUntilSpeech(timeoutMs, SystemClock::elapsedRealtime) { remaining -> recognizeOnce(mode, remaining) }
+            val text = listenUntilSpeech(timeoutMs, SystemClock::elapsedRealtime) { remaining -> recognizeOnce(mode, remaining) }
+            // Mic closed: heard / nothing. Not on an exception (no reception, barge-in): see ListenCues.
+            cue(ListenCues.after(text))
+            text
         } finally {
             focus.release()
         }
@@ -60,12 +65,21 @@ class AndroidSpeechInput(
      * recognizer may finish up to [ListenMode.maxMs] (see [awaitSpeech]). Before, a hard 6 s cap
      * cancelled answers that started after ~3 s (issue #14).
      */
+    /** SPEC 8 latency: set in onEndOfSpeech, read in onResults (main thread only). */
+    private var speechEndedAt: Long? = null
+
+    override var lastRecognitionMs: Long = 0
+        private set
+
     private suspend fun recognizeOnce(mode: ListenMode, startTimeoutMs: Long): String? {
+        speechEndedAt = null
+        lastRecognitionMs = 0
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         val speechStarted = CompletableDeferred<Unit>()
         val result = CompletableDeferred<String?>()
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
+                lastRecognitionMs = speechEndedAt?.let { SystemClock.elapsedRealtime() - it } ?: 0
                 result.complete(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
             }
 
@@ -90,7 +104,9 @@ class AndroidSpeechInput(
             }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() {
+                speechEndedAt = SystemClock.elapsedRealtime()
+            }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
@@ -114,6 +130,16 @@ class AndroidSpeechInput(
             result.complete(null)
             main.post { r.cancel() } // barge-in / Drive Mode off while listening
             throw e
+        }
+    }
+
+    private fun cue(c: ListenCue) {
+        tone.startTone(c.tone, c.durationMs)
+        if (c.vibrateMs > 0) {
+            // VIBRATE is an install-time permission; a device without a vibrator just skips it.
+            context.getSystemService(Vibrator::class.java)
+                ?.takeIf { it.hasVibrator() }
+                ?.vibrate(VibrationEffect.createOneShot(c.vibrateMs, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
 

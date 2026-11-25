@@ -8,6 +8,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -338,6 +339,40 @@ class DialogEngineTest {
         assertEquals(1, second.sent.size)
     }
 
+    // ------------------------------------------------------------ SPEC 8: end of speech → start of the reply
+
+    @Test fun eachDriverTurnIsTimedFromEndOfSpeechToTheReply() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val ears = object : Ears {
+            private val answers = ArrayDeque(listOf<String?>("כן", "תגיד לה שאני בדרך", "שלח"))
+            override val lastRecognitionMs: Long get() = 800 // the recognizer's share after end of speech
+            override suspend fun listen(mode: ListenMode, timeoutMs: Long): String? = answers.removeFirstOrNull()
+        }
+        val ai = FakeAi().apply { delayMs = 1_500 } // drafting takes 1.5 s
+        val speaker = FakeSpeaker()
+        val engine = DialogEngine(
+            speaker, ears, ai, { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        // "כן" → message read at once (800); instruction → draft 1.5 s → read-back (2300); "שלח" → "נשלח." (800).
+        val s = stats.summary()!!
+        assertEquals(3, s.count)
+        assertEquals(800L, s.p50)
+        assertEquals(2_300L, s.p90)
+        assertEquals(1.0, s.withinTarget, 1e-9)
+    }
+
+    @Test fun silenceIsNotATimedTurn() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val engine = DialogEngine(
+            FakeSpeaker(), ScriptedEars(null), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        assertNull(stats.summary())
+    }
+
     // ------------------------------------------------------------ reading
 
     @Test fun longMessageIsSummarized() = runTest {
@@ -474,6 +509,34 @@ class DialogEngineTest {
         r.engine.handleUserTurn()
         assertEquals(listOf(Record(RecordType.REMINDER, "להתקשר לחשמלאי", "2026-11-14T08:00")), r.stores.records)
         assertTrue(r.speaker.said.any { it.contains("למחר ב-08:00") })
+    }
+
+    // #28 / SPEC 2.7: only notes may be saved without an explicit yes.
+    @Test fun silenceSavesANoteButNotAReminder() = runTest {
+        val note = Rig("תרשום", "רעיון למבצע בחורף", null)
+        note.ai.intentResult = IntentResult(Intents.NOTE, text = "רעיון למבצע בחורף", confidence = 0.9)
+        note.engine.handleUserTurn()
+        assertEquals(listOf(Record(RecordType.NOTE, "רעיון למבצע בחורף", null)), note.stores.records)
+
+        for (type in listOf(Intents.REMINDER, Intents.TASK, Intents.TRIP_LOG)) {
+            val r = Rig("תרשום", "משהו", null)
+            r.ai.intentResult = IntentResult(type, text = "להתקשר לחשמלאי", time = "2026-11-23T08:00", confidence = 0.9)
+            r.engine.handleUserTurn()
+            assertTrue(type, r.stores.records.isEmpty())
+            assertTrue(type, r.speaker.said.contains("לא שמעתי אישור, לא שמרתי."))
+        }
+    }
+
+    @Test fun twoMissesSaveANoteButNotAReminder() = runTest {
+        val reminder = Rig("תרשום", "משהו", "בננה", "תפוח")
+        reminder.ai.intentResult = IntentResult(Intents.REMINDER, text = "להתקשר", time = "2026-11-23T08:00", confidence = 0.9)
+        reminder.engine.handleUserTurn()
+        assertTrue(reminder.stores.records.isEmpty())
+
+        val note = Rig("תרשום", "משהו", "בננה", "תפוח")
+        note.ai.intentResult = IntentResult(Intents.NOTE, text = "פתק", confidence = 0.9)
+        note.engine.handleUserTurn()
+        assertEquals(1, note.stores.records.size)
     }
 
     @Test fun lowConfidenceReadsBackBeforeActing() = runTest {
