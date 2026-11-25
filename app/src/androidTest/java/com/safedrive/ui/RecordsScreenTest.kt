@@ -10,6 +10,7 @@ import com.safedrive.brain.records.RecordsView
 import com.safedrive.brain.records.StoredRecord
 import com.safedrive.ui.records.DrivingBlock
 import com.safedrive.ui.records.RecordsContent
+import com.safedrive.ui.theme.NightTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,11 +31,13 @@ class RecordsScreenTest {
         val toggled = mutableListOf<String>()
         val deleted = mutableListOf<String>()
         compose.setContent {
-            RecordsContent(
-                sections = RecordsView.sections(records), today = today,
-                onToggleDone = { toggled += it.id }, onEdit = {}, onDelete = { deleted += it.id },
-                onCalendar = {}, onShare = {},
-            )
+            NightTheme {
+                RecordsContent(
+                    sections = RecordsView.sections(records), today = today,
+                    onToggleDone = { toggled += it.id }, onEdit = {}, onDelete = { deleted += it.id },
+                    onCalendar = {}, onShare = {},
+                )
+            }
         }
         compose.onNodeWithText("תזכורות").assertIsDisplayed()
         compose.onNodeWithText("מחר 08:00").assertIsDisplayed()
@@ -46,13 +49,13 @@ class RecordsScreenTest {
 
     @Test fun emptyStateExplainsHowToAdd() {
         compose.setContent {
-            RecordsContent(emptyList(), today, {}, {}, {}, {}, {})
+            NightTheme { RecordsContent(emptyList(), today, {}, {}, {}, {}, {}) }
         }
         compose.onNodeWithText("עוד אין רשומות. אפשר לומר \"תרשום\" בזמן נסיעה.").assertIsDisplayed()
     }
 
     @Test fun whileDrivingTheListIsHidden() {
-        compose.setContent { DrivingBlock() }
+        compose.setContent { NightTheme { DrivingBlock() } }
         compose.onNodeWithText("הרשומות זמינות כשהרכב עומד.").assertIsDisplayed()
     }
 }
