@@ -1,5 +1,8 @@
 package com.safedrive.ui
 
+import com.safedrive.ui.records.RecordsActivity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.Row
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -91,6 +94,8 @@ class MainActivity : ComponentActivity() {
                 },
                 onFix = { fixing = it },
                 onSettings = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
+                // "הרשומות שלי" (#28): only when the car is stopped (SPEC 2.7); MainScreen dims it while driving.
+                onRecords = { startActivity(Intent(this@MainActivity, RecordsActivity::class.java)) },
             )
 
             fixing?.let { feature ->

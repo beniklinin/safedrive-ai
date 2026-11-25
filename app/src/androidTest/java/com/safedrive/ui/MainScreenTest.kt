@@ -24,11 +24,11 @@ class MainScreenTest {
     private val all = PermissionState(mic = true, notificationAccess = true, bluetooth = true, postNotifications = true)
     private val events = mutableListOf<String>()
 
-    private fun show(carName: String? = null, perms: PermissionState = all) {
+    private fun show(carName: String? = null, perms: PermissionState = all, driveOn: Boolean = false) {
         compose.setContent {
             NightTheme {
                 MainScreen(
-                    driveOn = false,
+                    driveOn = driveOn,
                     carName = carName,
                     perms = perms,
                     onToggle = { events += "toggle=$it" },
@@ -36,6 +36,7 @@ class MainScreenTest {
                     onChooseCar = { events += "car" },
                     onFix = { events += "fix=$it" },
                     onSettings = { events += "settings" },
+                    onRecords = { events += "records" },
                 )
             }
         }
@@ -80,9 +81,17 @@ class MainScreenTest {
     }
 
     @Test
-    fun recordsCardIsComingSoonAndNotClickable() {
+    fun recordsCardOpensTheRecordsScreenWhenParked() {
         show()
-        compose.onNodeWithText("בקרוב").performScrollTo().assertExists()
-        compose.onNodeWithText("הרשומות שלי").assertHasNoClickAction()
+        compose.onNode(hasText("הרשומות שלי") and hasClickAction()).performScrollTo().performClick()
+        assertEquals(listOf("records"), events)
+    }
+
+    @Test
+    fun recordsCardIsDimmedWhileDriving() {
+        // SPEC 2.7: the records screen is for a stopped car only.
+        show(driveOn = true)
+        compose.onNodeWithText("כשהרכב עומד").performScrollTo().assertExists()
+        compose.onNode(hasText("הרשומות שלי") and hasClickAction()).assertDoesNotExist()
     }
 }

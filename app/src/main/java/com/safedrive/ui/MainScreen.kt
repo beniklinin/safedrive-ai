@@ -44,6 +44,7 @@ fun MainScreen(
     onChooseCar: () -> Unit,
     onFix: (Feature) -> Unit,
     onSettings: () -> Unit,
+    onRecords: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -70,8 +71,14 @@ fun MainScreen(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // "My records" is the partner's screen (ui/records/, #28 step 3); wired here once it exists.
-            NavCard(Icons.AutoMirrored.Filled.List, "הרשומות שלי", "בקרוב", onClick = null, modifier = Modifier.weight(1f))
+            // "My records" (ui/records/, #28 step 3): only when the car is stopped (SPEC 2.7).
+            NavCard(
+                Icons.AutoMirrored.Filled.List,
+                "הרשומות שלי",
+                if (driveOn) "כשהרכב עומד" else "פתקים, תזכורות, משימות",
+                onClick = if (driveOn) null else onRecords,
+                modifier = Modifier.weight(1f),
+            )
             NavCard(Icons.Filled.Settings, "הגדרות", "רכב, אפליקציות, פרטיות", onClick = onSettings, modifier = Modifier.weight(1f))
         }
 
