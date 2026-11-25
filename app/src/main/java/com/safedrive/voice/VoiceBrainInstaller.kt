@@ -9,6 +9,7 @@ import com.safedrive.brain.InMemoryStores
 import com.safedrive.brain.ProxyAiClient
 import com.safedrive.brain.StateRelay
 import com.safedrive.brain.Transcript
+import com.safedrive.brain.records.Records
 import com.safedrive.brain.VoiceController
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.SafeDrive
@@ -72,9 +73,10 @@ object VoiceBrainInstaller {
         val tts = AndroidTts(app, focus, log)
         val ears = AndroidSpeechInput(app, focus, log)
         val ai = ProxyAiClient(BuildConfig.PROXY_URL, BuildConfig.PROXY_SECRET)
-        val stores = InMemoryStores()
+        val drafts = InMemoryStores() // reply drafts: memory only (rule 1)
+        val records = Records.repository(app.filesDir) // the driver's dictated records: kept on the phone (SPEC 2.7)
         val relay = StateRelay()
-        val engine = DialogEngine(tts, ears, ai, sender, stores, stores, relay, log, transcript = transcript)
+        val engine = DialogEngine(tts, ears, ai, sender, drafts, records, relay, log, transcript = transcript)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = VoiceController(engine, tts, scope, log, relay)
 
