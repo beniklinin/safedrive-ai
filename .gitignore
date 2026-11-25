@@ -19,3 +19,7 @@ docs/.obsidian/workspace*.json
 
 # Backend (Node)
 node_modules/
+
+# STT comparison (#27): car recordings and their transcripts never go to git
+backend/eval/stt/recordings/
+backend/eval/stt/results/
