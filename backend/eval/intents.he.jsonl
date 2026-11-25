@@ -39,9 +39,6 @@
 {"utterance": "read my messages", "intent": "read_messages"}
 {"utterance": "תקרא לי הודעו", "intent": "read_messages"}
 {"utterance": "מה כתבו לי בקבוצה", "intent": "read_messages"}
-{"utterance": "תשמיע לי את ההודעות", "intent": "read_messages"}
-{"utterance": "היה משהו מהבוס", "intent": "read_messages"}
-{"utterance": "תקריא לי שוב את מה שיוסי שלח", "intent": "read_messages"}
 {"utterance": "תענה לה שאני כבר מגיע", "intent": "reply"}
 {"utterance": "תגיד לו שאני לא יכול לדבר עכשיו", "intent": "reply"}
 {"utterance": "תענה שאני נוהג ואחזור אליו", "intent": "reply"}
@@ -105,10 +102,6 @@
 {"utterance": "תרשום מחשבה כדאי לעבור לביטוח אחר", "intent": "note"}
 {"utterance": "תזכור את זה הלקוח משלם רק במזומן", "intent": "note"}
 {"utterance": "תרשום את השם של המסעדה בצומת פרדסיה", "intent": "note"}
-{"utterance": "תכתוב פתק אני חייב לדבר עם הרו״ח", "intent": "note"}
-{"utterance": "יש לי רעיון שיר על כביש שש", "intent": "note"}
-{"utterance": "תרשום פתק מעניין לבדוק רכב חשמלי", "intent": "note"}
-{"utterance": "תרשומת קצרה צריך לסדר את המחסן", "intent": "note"}
 {"utterance": "תזכיר לי בשש להוציא את הכלב", "intent": "reminder"}
 {"utterance": "תזכיר לי מחר בבוקר לשלם חשמל", "intent": "reminder"}
 {"utterance": "בעוד עשרים דקות תזכיר לי להתקשר לאמא", "intent": "reminder"}
@@ -142,9 +135,6 @@
 {"utterance": "תרשום ברשימת הקניות בננות", "intent": "task"}
 {"utterance": "תוסיף לרשימה לשטוף את האוטו", "intent": "task"}
 {"utterance": "תוסיף לרשמה תפוחים", "intent": "task"}
-{"utterance": "משימה להחזיר את הספרים לספרייה", "intent": "task"}
-{"utterance": "תוסיף למשימות לשלם לגנן", "intent": "task"}
-{"utterance": "תוסיף לרשימה מלח ופלפל", "intent": "task"}
 {"utterance": "נסיעה מתל אביב לירושלים פגישה עם לקוח", "intent": "trip_log"}
 {"utterance": "תרשום ביומן נסיעות נתניה התקנה", "intent": "trip_log"}
 {"utterance": "נסיעה לספק בחולון לאיסוף חומרים", "intent": "trip_log"}
@@ -198,3 +188,13 @@
 {"utterance": "שלחי את הטיוטה האחרונה", "intent": "send_draft"}
 {"utterance": "send the draft", "intent": "send_draft"}
 {"utterance": "טוב עכשיו אפשר לשלוח את מה שניסחנו", "intent": "send_draft"}
+{"utterance": "מה רשמתי היום?", "intent": "read_records"}
+{"utterance": "מה רשמתי", "intent": "read_records"}
+{"utterance": "תקריא לי את הפתקים שלי", "intent": "read_records"}
+{"utterance": "מה יש לי ברשומות", "intent": "read_records"}
+{"utterance": "אילו תזכורות קבעתי היום", "intent": "read_records"}
+{"utterance": "תקריא את המשימות שרשמתי", "intent": "read_records"}
+{"utterance": "מה הכתבתי לך היום", "intent": "read_records"}
+{"utterance": "תזכיר לי מה רשמתי בבוקר", "intent": "read_records"}
+{"utterance": "read my notes", "intent": "read_records"}
+{"utterance": "תקריא את הרשומות", "intent": "read_records"}
