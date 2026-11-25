@@ -2,6 +2,17 @@
 
 החדש למעלה. התוכנית המלאה: שלבים ‎-1, 0, ב'–ו' וסיום.
 
+## 2026-11-23 – השותף: כלים להשוואת התמלול (`feature/stt-bench`)
+
+**הסתיים**
+- `backend/eval/stt/`: רשימת המשפטים (כמו ב-#27), ‏`score.ts` (WER, נרמול, סיכום; 6 בדיקות), ‏`openai.ts` ו-`report.ts`, שמייצר טבלה ל-`docs/`.
+- ב-debug: מסך "SafeDrive STT Bench", שמריץ את ההקלטות במזהה של הטלפון ושומר `google.json`. ‏`Pcm` (המרה ל-16kHz מונו) עם 3 בדיקות, ומוטציה נתפסה.
+
+**פתוח**
+- ההקלטות מבני (#27). אחר כך:
+  - `adb push` להקלטות, והרצה של מסך ה-Bench.
+  - `railway run ... node eval/stt/openai.ts`.
+  - `node eval/stt/report.ts > ../docs/STT-COMPARISON.md`.
 ## 2026-11-23 – השותף: לוג זמנים (סעיף 8, `feature/latency-log`)
 
 **הסתיים**
