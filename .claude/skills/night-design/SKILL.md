@@ -73,7 +73,7 @@ for text and 3:1 for UI parts; check it before adding it.
 ## Components
 
 - `NightCard {}`: Surface, 1dp Border, 24dp corners, 20dp padding, 12dp spacing.
-- `PrimaryButton(text, onClick, icon?, enabled, height)`: turquoise with OnAccent text. 56dp by default, 64dp on the drive screen and for the main action of a step. One per area.
+- `PrimaryButton(text, onClick, icon?, enabled, height)`: turquoise with OnAccent text. 56dp by default, 64dp for the main action of a step, 76dp on the drive screen (`DriveButtonHeight`, SPEC 5). One per area.
 - `SecondaryButton`: Surface with a TextMuted border. For the second action, "לתקן", "החלפה".
 - `StatusChip(text)`: pill with a turquoise dot ("מחובר לרכב", "ידני").
 - `StatusRow(icon, title, value, ok, actionLabel?, onAction?)`: ok shows a turquoise check. Not ok shows a red icon and value, with an action (usually "לתקן").
@@ -87,7 +87,8 @@ for text and 3:1 for UI parts; check it before adding it.
   - "מצב נהיגה" and a `StatusChip`.
   - `TalkOrb`.
   - A hint line (TextMuted) and one big line (`displaySmall`).
-  - Two 64dp buttons: "עצור" (primary, disabled while idle) and "יציאה" (secondary, closes the screen; Drive Mode stays on).
+  - The dialog phase (`DrivePhase`) replaces the hint and big line: "לשלוח?" + "כן / לא", "נשלח ✓", "אין קליטה". The last two stay 2 s (`DriveUi.shownPhase`). Never a send button.
+  - Two 76dp buttons (SPEC 5): "עצור" (primary, disabled while idle) and "יציאה" (secondary, closes the screen; Drive Mode stays on).
 - **A tap anywhere in the middle = start listening.**
 - **`TalkOrb`:** a 240dp turquoise circle with an icon and the state word.
 
@@ -106,7 +107,7 @@ for text and 3:1 for UI parts; check it before adding it.
   the status bar, the navigation bar and the camera cutout (`SystemBarsTest`). Never skip
   `NightTheme`, and don't add inset padding in a screen.
 - **RTL:** `NightTheme` forces it. Use `Icons.AutoMirrored.*` for arrows. Use start / end, never left / right.
-- **Touch targets:** at least 48dp. Main actions 56–64dp.
+- **Touch targets:** at least 48dp. Main actions 56–64dp. Drive-screen buttons 76dp.
 - **Text:** Hebrew, short. Decorative icons get `contentDescription = null` when the text next to them says the same thing.
 - **Stateless screens:** a `XxxScreen(...)` / `XxxContent(...)` composable with values and callbacks, plus a Compose UI test in `androidTest/ui/`. The activity only wires state and permissions.
 - **Logic:** none in `ui/`. Call the existing `system/` and `contract/` APIs; never `voice/` or `brain/` directly.

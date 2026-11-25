@@ -58,6 +58,36 @@ class DriveUiTest {
         for (state in VoiceState.entries) assertEquals(DriveUi.labels(state), DriveUi.labels(state, DrivePhase.NONE))
     }
 
+    // ------------------------------------------------------------ 2 s hold of "נשלח ✓" / "אין קליטה"
+
+    @Test fun sentStaysTwoSecondsEvenWhenNoneFollowsAtOnce() {
+        val at = 10_000L
+        assertEquals(DrivePhase.SENT, DriveUi.shownPhase(DrivePhase.NONE, DrivePhase.SENT, at, at))
+        assertEquals(DrivePhase.SENT, DriveUi.shownPhase(DrivePhase.NONE, DrivePhase.SENT, at, at + 1_999))
+        assertEquals(DrivePhase.NONE, DriveUi.shownPhase(DrivePhase.NONE, DrivePhase.SENT, at, at + 2_000))
+    }
+
+    @Test fun noSignalStaysTwoSecondsToo() {
+        val at = 5_000L
+        assertEquals(DrivePhase.NO_SIGNAL, DriveUi.shownPhase(DrivePhase.NONE, DrivePhase.NO_SIGNAL, at, at + 1_000))
+        assertEquals(DrivePhase.NONE, DriveUi.shownPhase(DrivePhase.NONE, DrivePhase.NO_SIGNAL, at, at + 2_500))
+    }
+
+    @Test fun aNewPhaseReplacesAHeldOneAtOnce() {
+        // A fresh "לשלוח?" is never delayed by an old "אין קליטה".
+        assertEquals(DrivePhase.CONFIRM_SEND, DriveUi.shownPhase(DrivePhase.CONFIRM_SEND, DrivePhase.NO_SIGNAL, 0, 100))
+        assertEquals(DrivePhase.SENT, DriveUi.shownPhase(DrivePhase.SENT, DrivePhase.SENT, 0, 0))
+    }
+
+    @Test fun onlySentAndNoSignalAreHeld() {
+        assertEquals(DrivePhase.NONE, DriveUi.shownPhase(DrivePhase.NONE, null, 0, 0))
+        assertEquals(DrivePhase.NONE, DriveUi.shownPhase(DrivePhase.NONE, DrivePhase.CONFIRM_SEND, 0, 0))
+        assertEquals(
+            setOf(DrivePhase.SENT, DrivePhase.NO_SIGNAL),
+            DrivePhase.entries.filter(DriveUi::holdsOnScreen).toSet(),
+        )
+    }
+
     @Test fun stopOnlyWhileBusy() {
         assertFalse(DriveUi.stopEnabled(VoiceState.IDLE))
         assertTrue(DriveUi.stopEnabled(VoiceState.LISTENING))

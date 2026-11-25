@@ -76,7 +76,9 @@ screen; don't hard-code colors or font sizes in a screen.
 
 The drive screen gets the orb state (`VoiceState`) and, optionally, the dialog phase
 (`StateListener.onPhase(DrivePhase)`: NONE, CONFIRM_SEND, SENT, NO_SIGNAL; default no-op). SENT only
-follows a `sendReply` that returned true; phases never carry content.
+follows a `sendReply` that returned true; phases never carry content. `DriveActivity` listens to both
+and shows `DriveUi.labels(state, phase)`; "נשלח ✓" / "אין קליטה" stay 2 s even if NONE follows at
+once (`DriveUi.shownPhase`, only NONE waits). The drive-screen buttons are 76dp (`DriveButtonHeight`, SPEC 5).
 Drive Mode state lives only in `system/DriveModeController` (the brain hears about it via
 `Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
 A manual Drive Mode turns itself off after `BuildConfig.MANUAL_TIMEOUT_MIN` (60; `ManualTimer`,

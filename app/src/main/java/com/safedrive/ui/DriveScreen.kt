@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.SafeDrive
 import com.safedrive.contract.VoiceState
 import com.safedrive.ui.components.PrimaryButton
@@ -48,6 +49,9 @@ import com.safedrive.ui.components.StatusChip
 import com.safedrive.ui.theme.LocalReduceMotion
 import com.safedrive.ui.theme.Night
 import com.safedrive.ui.theme.NightIcons
+
+/** SPEC 5: drive-screen buttons have a touch area of at least 76dp. */
+val DriveButtonHeight = 76.dp
 
 /**
  * The talk circle on its own, listening to the voice state. A tap anywhere = start listening (a tap
@@ -77,8 +81,9 @@ fun DriveModeScreen(
     onTalk: () -> Unit,
     onStop: () -> Unit,
     onExit: () -> Unit,
+    phase: DrivePhase = DrivePhase.NONE,
 ) {
-    val labels = DriveUi.labels(state)
+    val labels = DriveUi.labels(state, phase)
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -101,11 +106,11 @@ fun DriveModeScreen(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PrimaryButton(
-                "עצור", onStop, icon = NightIcons.Stop, enabled = DriveUi.stopEnabled(state), height = 64.dp,
+                "עצור", onStop, icon = NightIcons.Stop, enabled = DriveUi.stopEnabled(state), height = DriveButtonHeight,
                 modifier = Modifier.weight(1f).testTag("stopButton"),
             )
             SecondaryButton(
-                "יציאה", onExit, icon = Icons.AutoMirrored.Filled.ExitToApp, height = 64.dp,
+                "יציאה", onExit, icon = Icons.AutoMirrored.Filled.ExitToApp, height = DriveButtonHeight,
                 modifier = Modifier.weight(1f).testTag("exitButton"),
             )
         }
