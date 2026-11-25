@@ -26,6 +26,14 @@ enum class VoiceState {
     SPEAKING,   // מדבר – ירוק
 }
 
+/**
+ * מה מסך הנהיגה מציג מעבר לעיגול (אפיון 5: מצב בלבד, אף פעם לא תוכן). הוסכם עם בני, 25.11.
+ * NONE: רק העיגול. CONFIRM_SEND: נשאלה "לשלוח?" (האישור קולי בלבד, כלל 5).
+ * SENT: ‏sendReply החזיר true. NO_SIGNAL: אין קליטה או אין חיבור לשרת.
+ * בסוף כל שיחה חוזרים ל-NONE. המסך יכול להשאיר "נשלח ✓" / "אין קליטה" עוד כ-2 שנ'.
+ */
+enum class DrivePhase { NONE, CONFIRM_SEND, SENT, NO_SIGNAL }
+
 /** המוח (השותף). המערכת של בני קוראת לו. */
 interface Brain {
     fun onMessage(msg: IncomingMessage)
@@ -41,6 +49,9 @@ interface Voice {
 /** מסך הנהיגה (בני). הקול מדווח לו על שינוי מצב. */
 fun interface StateListener {
     fun onStateChange(state: VoiceState)
+
+    /** אופציונלי: שלב השיחה. ברירת המחדל מתעלמת, כך שמסך שלא מציג אותו ממשיך להתקמפל. */
+    fun onPhase(phase: DrivePhase) {}
 }
 
 /** המערכת (בני). המוח קורא לה רק אחרי ״שלח״ מפורש של הנהג. */

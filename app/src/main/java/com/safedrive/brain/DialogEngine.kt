@@ -2,6 +2,7 @@ package com.safedrive.brain
 
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.MessageSender
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
 import java.time.LocalDateTime
@@ -78,6 +79,7 @@ class DialogEngine(
             OfferAnswer.UNCLEAR -> pending.addLast(msg) // keep it unread, stay quiet
             null -> { // no reception: say so, never just go silent
                 pending.addLast(msg)
+                phase(DrivePhase.NO_SIGNAL)
                 speak("אין קליטה כרגע. אקריא אחר כך.")
             }
         }
@@ -171,6 +173,7 @@ class DialogEngine(
 
     private suspend fun saveOffline(text: String) {
         notes.save(Record(RecordType.NOTE, text, null))
+        phase(DrivePhase.NO_SIGNAL)
         speak("אין חיבור כרגע. שמרתי את מה שאמרת כפתק.")
     }
 
@@ -267,10 +270,12 @@ class DialogEngine(
         var readBack = true
         val kept = if (fromSaved) "הטיוטה נשארת שמורה." else "שמרתי כטיוטה ולא שלחתי."
         while (true) {
+            phase(DrivePhase.CONFIRM_SEND) // the screen shows "לשלוח?" (no send button: rule 5)
             // Spec risk table: the read-back names the recipient AND the content.
             speak(if (readBack) "לשלוח ל$recipient: \"$draft\"?" else "לא הבנתי, לשלוח?")
             val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
             if (answer == null) {
+                if (phase == DrivePhase.CONFIRM_SEND) phase(DrivePhase.NONE) // keep NO_SIGNAL if that was why
                 drafts.saveDraft(messageId, draft, recipient)
                 speak("לא שמעתי אישור. $kept")
                 return
@@ -285,19 +290,23 @@ class DialogEngine(
                     // The only send in the app. false = the system part could not send (e.g. no RemoteInput).
                     if (sender().sendReply(messageId, draft)) {
                         drafts.removeDraft(messageId)
+                        phase(DrivePhase.SENT) // only after the system part confirmed the send
                         speak("נשלח.")
                     } else {
+                        phase(DrivePhase.NONE)
                         drafts.saveDraft(messageId, draft, recipient)
                         speak(if (fromSaved) "אי אפשר לשלוח את הטיוטה הזו יותר. היא נשארת שמורה." else "השליחה נכשלה. שמרתי כטיוטה.")
                     }
                     return
                 }
                 is SendDecision.Change -> {
+                    phase(DrivePhase.NONE) // redrafting: not a "לשלוח?" moment
                     draft = redraft(decision.instruction) ?: return
                     misses = 0
                     readBack = true
                 }
                 SendDecision.Cancel -> {
+                    phase(DrivePhase.NONE)
                     if (fromSaved) drafts.saveDraft(messageId, draft, recipient) // refusal never deletes it
                     speak(if (fromSaved) "בסדר, לא נשלח. הטיוטה נשארת שמורה." else "בוטל, לא נשלח.")
                     return
@@ -305,6 +314,7 @@ class DialogEngine(
                 SendDecision.AskAgain -> { // hesitation or unknown words: never a send
                     misses++
                     if (misses >= MAX_MISSES) {
+                        phase(DrivePhase.NONE)
                         drafts.saveDraft(messageId, draft, recipient)
                         speak("לא הבנתי. $kept")
                         return
@@ -322,6 +332,7 @@ class DialogEngine(
             speak("הניסוח האוטומטי לא זמין, אשתמש במה שאמרת.")
             return instruction
         }
+        phase(DrivePhase.NO_SIGNAL)
         speak("אין חיבור, לא הצלחתי לנסח תשובה.")
         return null
     }
@@ -340,6 +351,7 @@ class DialogEngine(
         val r = think { ai.intent(raw, dictation = true) }
         if (r == null) {
             notes.save(Record(RecordType.NOTE, raw, null))
+            phase(DrivePhase.NO_SIGNAL)
             speak("אין חיבור. שמרתי את הפתק כמו שהוא.")
             return
         }
@@ -445,8 +457,18 @@ class DialogEngine(
         try {
             block()
         } finally {
+            phase(DrivePhase.NONE)
             state.onStateChange(VoiceState.IDLE)
         }
+    }
+
+    /** What the drive screen shows besides the orb. Reported on change only; never content. */
+    private var phase = DrivePhase.NONE
+
+    private fun phase(p: DrivePhase) {
+        if (p == phase) return
+        phase = p
+        state.onPhase(p)
     }
 
     private suspend fun speak(text: String) {
@@ -463,12 +485,14 @@ class DialogEngine(
             ears.listen(mode, timeoutMs)?.trim()?.takeIf { it.isNotEmpty() }
         } catch (e: SpeechUnavailableException) {
             log.log("📵 speech recognition unavailable")
+            phase(DrivePhase.NO_SIGNAL)
             if (!toldNoSignal) {
                 toldNoSignal = true
                 speak("אין קליטה כרגע, אני לא שומעת אותך. נסה שוב בעוד רגע.")
             }
             null // like silence: never approves anything (rule 5)
         }
+        if (heard != null && phase == DrivePhase.NO_SIGNAL) phase(DrivePhase.NONE) // reception is back
         log.log(if (heard == null) "🎤 silence" else "🎤 heard (${heard.length} chars)")
         transcript.line("🎤 ${heard ?: "(שקט)"}")
         return heard
