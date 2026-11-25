@@ -1,5 +1,6 @@
 package com.safedrive.brain
 
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
@@ -7,6 +8,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,8 +77,13 @@ class DialogEngineTest {
         val sender = TestSender()
         val stores = InMemoryStores()
         val states = mutableListOf<VoiceState>()
+        val phases = mutableListOf<DrivePhase>()
         val engine = DialogEngine(
-            speaker, ears, ai, { sender }, stores, stores, StateListener { states += it },
+            speaker, ears, ai, { sender }, stores, stores,
+            object : StateListener {
+                override fun onStateChange(state: VoiceState) { states += state }
+                override fun onPhase(phase: DrivePhase) { phases += phase }
+            },
             now = { LocalDateTime.of(2026, 11, 13, 17, 0) },
         )
         val sent get() = sender.sent
@@ -332,6 +339,40 @@ class DialogEngineTest {
         assertEquals(1, second.sent.size)
     }
 
+    // ------------------------------------------------------------ SPEC 8: end of speech → start of the reply
+
+    @Test fun eachDriverTurnIsTimedFromEndOfSpeechToTheReply() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val ears = object : Ears {
+            private val answers = ArrayDeque(listOf<String?>("כן", "תגיד לה שאני בדרך", "שלח"))
+            override val lastRecognitionMs: Long get() = 800 // the recognizer's share after end of speech
+            override suspend fun listen(mode: ListenMode, timeoutMs: Long): String? = answers.removeFirstOrNull()
+        }
+        val ai = FakeAi().apply { delayMs = 1_500 } // drafting takes 1.5 s
+        val speaker = FakeSpeaker()
+        val engine = DialogEngine(
+            speaker, ears, ai, { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        // "כן" → message read at once (800); instruction → draft 1.5 s → read-back (2300); "שלח" → "נשלח." (800).
+        val s = stats.summary()!!
+        assertEquals(3, s.count)
+        assertEquals(800L, s.p50)
+        assertEquals(2_300L, s.p90)
+        assertEquals(1.0, s.withinTarget, 1e-9)
+    }
+
+    @Test fun silenceIsNotATimedTurn() = runTest {
+        val stats = com.safedrive.brain.metrics.LatencyStats()
+        val engine = DialogEngine(
+            FakeSpeaker(), ScriptedEars(null), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { },
+            latency = stats, elapsed = { testScheduler.currentTime },
+        )
+        engine.handleIncoming(mom)
+        assertNull(stats.summary())
+    }
+
     // ------------------------------------------------------------ reading
 
     @Test fun longMessageIsSummarized() = runTest {
@@ -391,6 +432,73 @@ class DialogEngineTest {
         val second = speaker.said.indexOfFirst { it.contains("הודעה שנייה") }
         assertTrue("A read: ${speaker.said}", first >= 0)
         assertTrue("A ($first) before B ($second): ${speaker.said}", second > first)
+    }
+
+    // ------------------------------------------------------------ issue #25: "תשלח את הטיוטה"
+
+    @Test fun sendDraftWithOneDraftSendsItAndRemovesIt() = runTest {
+        val r = Rig("תשלח את הטיוטה", "כן")
+        r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+        r.engine.handleUserTurn()
+        assertEquals(listOf("wa-1" to "אני בדרך"), r.sent)
+        assertTrue(r.speaker.said.contains("לשלוח לאמא: \"אני בדרך\"?")) // full read-back first
+        assertEquals(null, r.stores.latestReplyDraft())
+        assertTrue(r.ai.intentCalls.isEmpty()) // exact phrase: local, no model
+    }
+
+    @Test fun sendDraftWithNoDraftsSaysSo() = runTest {
+        val r = Rig("תשלח את הטיוטה")
+        r.engine.handleUserTurn()
+        assertTrue(r.speaker.said.contains("אין טיוטה שמורה."))
+        assertTrue(r.sent.isEmpty())
+    }
+
+    @Test fun sendDraftWithoutApprovalKeepsTheDraft() = runTest {
+        for (answers in listOf(listOf(null), listOf("רגע", null), listOf("לא בסדר"))) {
+            val r = Rig("תשלח את הטיוטה", *answers.toTypedArray())
+            r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+            r.engine.handleUserTurn()
+            assertTrue("$answers sent", r.sent.isEmpty())
+            assertEquals("$answers", "אני בדרך", r.stores.latestReplyDraft()?.text) // never deleted without a send
+        }
+    }
+
+    @Test fun sendDraftReadsBackTheNewestOfTwo() = runTest {
+        var t = 0L
+        val stores = InMemoryStores(now = { t })
+        val speaker = FakeSpeaker()
+        val sender = TestSender()
+        val engine = DialogEngine(speaker, ScriptedEars("שלח את מה ששמרת", "שלח"), FakeAi(), { sender }, stores, stores, StateListener { })
+        stores.saveDraft("wa-old", "ישנה", "דני"); t = 1_000
+        stores.saveDraft("wa-new", "חדשה", "אמא"); t = 2_000
+        stores.saveDraft("new:אבא", "הודעה חדשה", "אבא") // a new conversation: can't be sent as a reply
+        engine.handleUserTurn()
+        assertTrue(speaker.said.contains("לשלוח לאמא: \"חדשה\"?"))
+        assertEquals(listOf("wa-new" to "חדשה"), sender.sent)
+    }
+
+    @Test fun sendDraftWhoseReplyActionIsGoneStaysSaved() = runTest {
+        val r = Rig("תשלח את הטיוטה", "שלח")
+        r.sender.succeed = false
+        r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+        r.engine.handleUserTurn()
+        assertEquals(1, r.sent.size) // one attempt
+        assertTrue(r.speaker.said.contains("אי אפשר לשלוח את הטיוטה הזו יותר. היא נשארת שמורה."))
+        assertEquals("אני בדרך", r.stores.latestReplyDraft()?.text)
+    }
+
+    @Test fun sendDraftViaTheIntentModel() = runTest {
+        val r = Rig("את התשובה ששמרת כטיוטה תשלח", "יאללה שלח")
+        r.ai.intentResult = IntentResult(Intents.SEND_DRAFT, confidence = 0.9)
+        r.stores.saveDraft("wa-1", "אני בדרך", "אמא")
+        r.engine.handleUserTurn()
+        assertEquals(listOf("wa-1" to "אני בדרך"), r.sent)
+    }
+
+    @Test fun silenceAfterAFreshReplyMakesItTheDraftToSendLater() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", null)
+        r.engine.handleIncoming(mom)
+        assertEquals(Draft("wa-1", "אמא", "draft:תגיד לה שאני בדרך", r.stores.latestReplyDraft()!!.savedAt), r.stores.latestReplyDraft())
     }
 
     // ------------------------------------------------------------ user turns, notes, failures
@@ -466,5 +574,64 @@ class DialogEngineTest {
         r.engine.handleIncoming(mom)
         assertEquals(VoiceState.IDLE, r.states.last())
         assertTrue(r.states.containsAll(listOf(VoiceState.SPEAKING, VoiceState.LISTENING, VoiceState.THINKING)))
+    }
+
+    // ------------------------------------------------------------ drive-screen phases (Beni, 25.11)
+
+    @Test fun phaseShowsConfirmThenSentOnlyAfterARealSend() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.SENT, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun refusalNeverReachesSent() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "לא")
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun aFailedSendNeverShowsSent() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        r.sender.succeed = false
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun silenceAtConfirmEndsWithoutSent() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", null)
+        r.engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE), r.phases)
+    }
+
+    @Test fun changingTheDraftLeavesConfirmWhileRedrafting() = runTest {
+        val r = Rig("כן", "תגיד לה שאני בדרך", "תשנה לעשר דקות", "שלח")
+        r.engine.handleIncoming(mom)
+        assertEquals(
+            listOf(DrivePhase.CONFIRM_SEND, DrivePhase.NONE, DrivePhase.CONFIRM_SEND, DrivePhase.SENT, DrivePhase.NONE),
+            r.phases,
+        )
+        assertEquals(1, r.sent.size)
+    }
+
+    @Test fun noReceptionShowsNoSignalThenClearsAtTheEnd() = runTest {
+        val phases = mutableListOf<DrivePhase>()
+        val engine = DialogEngine(
+            FakeSpeaker(), LosingSignalEars(), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(),
+            object : StateListener {
+                override fun onStateChange(state: VoiceState) {}
+                override fun onPhase(phase: DrivePhase) { phases += phase }
+            },
+        )
+        engine.handleIncoming(mom)
+        assertEquals(listOf(DrivePhase.NO_SIGNAL, DrivePhase.NONE), phases)
+    }
+
+    @Test fun aScreenThatIgnoresPhasesStillWorks() = runTest {
+        // The default onPhase does nothing: a plain lambda listener (today's screens) compiles and runs.
+        val r = Rig("כן", "תגיד לה שאני בדרך", "שלח")
+        val plain = DialogEngine(FakeSpeaker(), ScriptedEars("כן", "x", "שלח"), FakeAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), StateListener { })
+        plain.handleIncoming(mom)
+        r.engine.handleIncoming(mom)
+        assertEquals(1, r.sent.size)
     }
 }

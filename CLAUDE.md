@@ -70,6 +70,15 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
 
 Don't edit files in the other developer's folders without coordinating.
 
+UI design: every screen uses the "Night" design language (`ui/theme/`, `ui/components/`, wrapped in
+`NightTheme {}`, always RTL). Load the project skill `night-design` before building or changing a
+screen; don't hard-code colors or font sizes in a screen.
+
+The drive screen gets the orb state (`VoiceState`) and, optionally, the dialog phase
+(`StateListener.onPhase(DrivePhase)`: NONE, CONFIRM_SEND, SENT, NO_SIGNAL; default no-op). SENT only
+follows a `sendReply` that returned true; phases never carry content. `DriveActivity` listens to both
+and shows `DriveUi.labels(state, phase)`; "נשלח ✓" / "אין קליטה" stay 2 s even if NONE follows at
+once (`DriveUi.shownPhase`, only NONE waits). The drive-screen buttons are 76dp (`DriveButtonHeight`, SPEC 5).
 Drive Mode state lives only in `system/DriveModeController` (the brain hears about it via
 `Brain.driveMode(on)`); rules are in `DriveModeLogic` and `docs/DECISIONS.md`.
 A manual Drive Mode turns itself off after `BuildConfig.MANUAL_TIMEOUT_MIN` (60; `ManualTimer`,
@@ -94,6 +103,8 @@ brain), "what goes to the cloud", and "delete all data" (`DriveModeController.wi
 `ActivityManager.clearApplicationUserData()`, which deletes every app file, including the partner's
 records, and revokes permissions; fallback: delete `filesDir`/`cacheDir` and kill the process). `app/src/debug/` holds a debug-only reply test panel
 (`DebugReplyActivity`); it is a temporary exception to security rule 5 and must never move to `main/`.
+The debug test screens ("Reply Debug", "Voice Debug", "STT Bench") have their own amber wrench launcher icon
+(`app/src/debug/res/`), so they can't be mistaken for the app.
 
 ## Branches
 

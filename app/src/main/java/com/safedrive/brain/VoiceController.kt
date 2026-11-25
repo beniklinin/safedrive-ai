@@ -1,6 +1,7 @@
 package com.safedrive.brain
 
 import com.safedrive.contract.Brain
+import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.StateListener
 import com.safedrive.contract.Voice
@@ -15,6 +16,10 @@ class StateRelay : StateListener {
 
     override fun onStateChange(state: VoiceState) {
         target?.onStateChange(state)
+    }
+
+    override fun onPhase(phase: DrivePhase) {
+        target?.onPhase(phase)
     }
 }
 
