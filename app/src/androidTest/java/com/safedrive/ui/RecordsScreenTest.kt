@@ -1,5 +1,8 @@
 package com.safedrive.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,6 +13,7 @@ import com.safedrive.brain.records.RecordsView
 import com.safedrive.brain.records.StoredRecord
 import com.safedrive.ui.records.DrivingBlock
 import com.safedrive.ui.records.RecordsContent
+import com.safedrive.ui.records.RecordsScreen
 import com.safedrive.ui.theme.NightTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -57,5 +61,50 @@ class RecordsScreenTest {
     @Test fun whileDrivingTheListIsHidden() {
         compose.setContent { NightTheme { DrivingBlock() } }
         compose.onNodeWithText("הרשומות זמינות כשהרכב עומד.").assertIsDisplayed()
+    }
+
+    // Beni's review of #38: a dialog shows the record's text, so Drive Mode must close it.
+    private var driving by mutableStateOf(false)
+
+    private fun showScreen() = compose.setContent {
+        NightTheme {
+            RecordsScreen(
+                driving = driving,
+                sections = RecordsView.sections(records), today = today,
+                onToggleDone = {}, onSave = { _, _, _ -> }, onDelete = {}, onCalendar = {}, onShare = {},
+            )
+        }
+    }
+
+    @Test fun driveModeClosesAnOpenDeleteDialogForGood() {
+        showScreen()
+        compose.onNodeWithTag("delete-n1").performClick()
+        compose.onNodeWithText("למחוק את הרשומה?").assertIsDisplayed()
+
+        driving = true
+        compose.waitForIdle()
+        compose.onNodeWithText("למחוק את הרשומה?").assertDoesNotExist()
+        compose.onNodeWithText("רעיון למבצע").assertDoesNotExist() // no record text anywhere
+        compose.onNodeWithText("הרשומות זמינות כשהרכב עומד.").assertIsDisplayed()
+
+        driving = false // the car stops: the list is back, the dialog is not
+        compose.waitForIdle()
+        compose.onNodeWithTag("recordsList").assertIsDisplayed()
+        compose.onNodeWithText("למחוק את הרשומה?").assertDoesNotExist()
+    }
+
+    @Test fun driveModeClosesAnOpenEditDialogForGood() {
+        showScreen()
+        compose.onNodeWithTag("edit-n1").performClick()
+        compose.onNodeWithTag("editText").assertIsDisplayed()
+
+        driving = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("editText").assertDoesNotExist()
+        compose.onNodeWithText("רעיון למבצע").assertDoesNotExist()
+
+        driving = false
+        compose.waitForIdle()
+        compose.onNodeWithTag("editText").assertDoesNotExist()
     }
 }
