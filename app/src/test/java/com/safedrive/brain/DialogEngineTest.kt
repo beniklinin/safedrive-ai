@@ -672,4 +672,15 @@ class DialogEngineTest {
         r.engine.handleIncoming(mom)
         assertEquals(1, r.sent.size)
     }
+
+    // ------------------------------------------------------------ #54: a reminder read aloud
+
+    @Test fun aReminderIsReadAloudAndNothingIsSentOrAsked() = runTest {
+        val r = Rig()
+        r.engine.handleReminder("להתקשר לחשמלאי")
+        assertEquals(listOf("תזכורת: להתקשר לחשמלאי"), r.speaker.said)
+        assertTrue(r.sent.isEmpty())
+        assertEquals(0, r.ears.modes.size) // no question, no listening
+        assertEquals(VoiceState.IDLE, r.states.last())
+    }
 }

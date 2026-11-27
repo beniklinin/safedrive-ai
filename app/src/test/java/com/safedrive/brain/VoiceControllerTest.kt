@@ -3,6 +3,7 @@ package com.safedrive.brain
 import com.safedrive.contract.IncomingMessage
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -58,5 +59,56 @@ class VoiceControllerTest {
         c.onMessage(message())
         advanceUntilIdle()
         assertEquals(emptyList<String>(), speaker.said)
+    }
+
+    // ---------------------------------------------------------------- #54: reminders while driving
+
+    /** Takes a while to speak, so a dialog is still running when the reminder comes. */
+    private class SlowSpeaker(private val clock: () -> Long) : Speaker {
+        val said = mutableListOf<String>()
+        val startedAt = mutableListOf<Long>()
+        override suspend fun say(text: String) {
+            said += text
+            startedAt += clock()
+            kotlinx.coroutines.delay(1_000)
+        }
+        override fun stop() {}
+    }
+
+    private fun TestScope.slowController(speaker: SlowSpeaker): VoiceController {
+        val relay = StateRelay()
+        val engine = DialogEngine(speaker, SilentEars(), NoAi(), { TestSender() }, InMemoryStores(), InMemoryStores(), relay)
+        return VoiceController(engine, speaker, this, DialogLog { }, relay)
+    }
+
+    @Test fun aReminderIsNotSpokenInAParkedCar() = runTest {
+        val speaker = CountingSpeaker()
+        controller(speaker).remind("להתקשר לחשמלאי")
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), speaker.said)
+    }
+
+    @Test fun aReminderIsSpokenWhileDriving() = runTest {
+        val speaker = CountingSpeaker()
+        val c = controller(speaker)
+        c.driveMode(true)
+        c.remind("להתקשר לחשמלאי")
+        advanceUntilIdle()
+        assertEquals(listOf("תזכורת: להתקשר לחשמלאי"), speaker.said)
+    }
+
+    @Test fun aReminderWaitsForTheRunningDialogInsteadOfInterruptingIt() = runTest {
+        val speaker = SlowSpeaker { testScheduler.currentTime }
+        val c = slowController(speaker)
+        c.driveMode(true)
+        c.onMessage(message())
+        runCurrent() // the dialog has started speaking
+        c.remind("להתקשר לחשמלאי")
+        advanceUntilIdle()
+        assertTrue(speaker.said.first().startsWith("הודעת") || speaker.said.first().startsWith("הודעה"))
+        assertEquals("תזכורת: להתקשר לחשמלאי", speaker.said.last())
+        assertEquals(1, speaker.said.count { it.startsWith("תזכורת") })
+        // Not spoken over the dialog: it starts only after the announcement (1 s of speech) is done.
+        assertTrue("reminder at ${speaker.startedAt.last()} ms", speaker.startedAt.last() >= 1_000)
     }
 }

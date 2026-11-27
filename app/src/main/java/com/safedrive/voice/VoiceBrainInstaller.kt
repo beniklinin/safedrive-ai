@@ -55,6 +55,8 @@ object VoiceBrainInstaller {
         val controller = build(context, { SafeDrive.sender }, log, transcript).controller
         SafeDrive.brain = controller
         SafeDrive.voice = controller
+        // #54: a reminder that rings while driving is read aloud (no contract change: both sides are ours).
+        com.safedrive.voice.reminders.ReminderScheduler.voice = controller::remind
         ReminderScheduler.start(context) // dictated reminders ring at their time (#28)
         installed = controller
         return controller
