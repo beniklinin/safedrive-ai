@@ -60,6 +60,9 @@ fun interface StateListener {
 
 /** המערכת (בני). המוח קורא לה רק אחרי ״שלח״ מפורש של הנהג. */
 fun interface MessageSender {
-    /** @return true אם התשובה נשלחה */
+    /**
+     * @return true אם התשובה נשלחה. false = לא נשלחה, כי ההתראה המקורית או כפתור התשובה שלה כבר לא
+     * קיימים (נפתחה, נמחקה או הוחלפה). המוח שומר טיוטה ולא מדווח SENT.
+     */
     fun sendReply(id: String, text: String): Boolean
 }
