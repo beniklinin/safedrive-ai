@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 
 if adb get-state >/dev/null 2>&1; then
   ./gradlew connectedAndroidTest --console=plain
+  # connectedAndroidTest uninstalls the app when it finishes; put the debug build back on the device.
+  ./gradlew installDebug --console=plain
 else
   echo "WARNING: no device/emulator connected - skipped connectedAndroidTest. Required before dev -> main." >&2
   exit 2
