@@ -2,6 +2,7 @@ package com.safedrive.brain
 
 import com.safedrive.contract.DrivePhase
 import com.safedrive.contract.IncomingMessage
+import com.safedrive.contract.SourceApp
 import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
 import java.io.IOException
@@ -671,5 +672,39 @@ class DialogEngineTest {
         plain.handleIncoming(mom)
         r.engine.handleIncoming(mom)
         assertEquals(1, r.sent.size)
+    }
+
+    // ------------------------------------------------------------ spoken details (Beni, integration 27.11)
+
+    @Test fun aNewMessageSaysWhichAppItCameFrom() = runTest {
+        val r = Rig(null)
+        r.engine.handleIncoming(mom)
+        assertEquals("הודעת וואטסאפ חדשה מאמא. להקריא?", r.speaker.said.first())
+        assertEquals("הודעת SMS חדשה מדני", DialogEngine.announce(SourceApp.SMS, false, "דני"))
+        assertEquals("הודעת טלגרם חדשה בקבוצה מיוסי", DialogEngine.announce(SourceApp.TELEGRAM, true, "יוסי"))
+    }
+
+    @Test fun theRecordQuestionDoesNotSoundSavedBeforeAYes() = runTest {
+        val r = Rig("תרשום", "תזכיר לי מחר בשמונה להתקשר לחשמלאי", "לא")
+        r.ai.intentResult = IntentResult(Intents.REMINDER, text = "להתקשר לחשמלאי", time = "2026-11-14T08:00", confidence = 0.9)
+        r.engine.handleUserTurn()
+        assertTrue(r.speaker.said.contains("לשמור תזכורת למחר ב-08:00: להתקשר לחשמלאי?"))
+        assertTrue(r.speaker.said.none { it.startsWith("רשמתי") })
+        assertTrue(r.stores.records.isEmpty())
+    }
+
+    @Test fun aSavedReminderSaysWhenItWillRing() = runTest {
+        val r = Rig("תרשום", "תזכיר לי מחר בשמונה להתקשר לחשמלאי", "כן")
+        r.ai.intentResult = IntentResult(Intents.REMINDER, text = "להתקשר לחשמלאי", time = "2026-11-14T08:00", confidence = 0.9)
+        r.engine.handleUserTurn()
+        assertEquals("קבעתי תזכורת למחר ב-08:00.", r.speaker.said.last())
+    }
+
+    @Test fun aReminderWithoutATimeSaysItWontRing() = runTest {
+        val r = Rig("תרשום", "תזכיר לי להתקשר לחשמלאי", "כן")
+        r.ai.intentResult = IntentResult(Intents.REMINDER, text = "להתקשר לחשמלאי", time = null, confidence = 0.9)
+        r.engine.handleUserTurn()
+        assertEquals(1, r.stores.records.size)
+        assertTrue(r.speaker.said.last().startsWith("שמרתי תזכורת בלי שעה"))
     }
 }

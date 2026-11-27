@@ -3,6 +3,7 @@ package com.safedrive.brain
 import com.safedrive.contract.IncomingMessage
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.DrivePhase
+import com.safedrive.contract.SourceApp
 import com.safedrive.contract.StateListener
 import com.safedrive.contract.VoiceState
 import java.time.LocalDateTime
@@ -47,6 +48,19 @@ class DialogEngine(
     )
 
     companion object {
+        /**
+         * The spoken opening for a new message (Beni, 27.11): which app it came from, and the sender.
+         * Spoken only; the drive screen never shows names (SPEC 5).
+         */
+        fun announce(app: SourceApp, isGroup: Boolean, sender: String): String {
+            val kind = when (app) {
+                SourceApp.WHATSAPP -> "הודעת וואטסאפ חדשה"
+                SourceApp.SMS -> "הודעת SMS חדשה"
+                SourceApp.TELEGRAM -> "הודעת טלגרם חדשה"
+            }
+            return if (isGroup) "$kind בקבוצה מ$sender" else "$kind מ$sender"
+        }
+
         const val SUMMARY_WORDS = 40
         const val LOW_CONFIDENCE = 0.6
         private const val MAX_MISSES = 3
@@ -68,8 +82,7 @@ class DialogEngine(
     /** A new message arrived while driving. */
     suspend fun handleIncoming(msg: IncomingMessage) = session {
         lastMessage = msg
-        val where = if (msg.isGroup) " בקבוצה" else ""
-        speak("הודעה חדשה$where מ${msg.sender}. להקריא?")
+        speak("${announce(msg.app, msg.isGroup, msg.sender)}. להקריא?")
         val heard = listen(ListenMode.COMMAND, timeouts.commandMs)
         if (heard == null || LocalCommands.matchIdle(heard) == Command.Stop) {
             pending.addLast(msg) // silence / "עצור": keep it unread, stay quiet
@@ -381,7 +394,8 @@ class DialogEngine(
         }
         var misses = 0
         while (true) {
-            speak("רשמתי ${describeRecord(type, text, r.time)}. לשמור?")
+            // A question, not "רשמתי": nothing is saved until the driver says yes (except notes on silence).
+            speak("לשמור ${describeRecord(type, text, r.time)}?")
             val answer = listen(ListenMode.COMMAND, timeouts.confirmMs)
             if (answer == null) {
                 // SPEC 2.7: "שמירה אחרי אישור. בפתקים בלבד אפשר להגדיר שמירה אוטומטית". A reminder, task
@@ -397,7 +411,7 @@ class DialogEngine(
             when (val cmd = LocalCommands.match(answer)) {
                 Command.Yes, Command.Send -> {
                     notes.save(Record(type, text, r.time))
-                    speak("נשמר.")
+                    speak(savedLine(type, r.time))
                     return
                 }
                 is Command.Change -> text = cmd.instruction
@@ -448,6 +462,16 @@ class DialogEngine(
         val rest = today.size - MAX_READ_RECORDS
         val tail = if (rest > 0) " ועוד $rest. את השאר אפשר לראות במסך הרשומות כשהרכב עומד." else ""
         speak("$head $items$tail")
+    }
+
+    /** What the driver hears after a save: a reminder says when it will ring (Beni, 27.11). */
+    private fun savedLine(type: RecordType, time: String?): String = when (type) {
+        RecordType.REMINDER ->
+            if (time.isNullOrBlank()) "שמרתי תזכורת בלי שעה, אז היא לא תצלצל. אפשר לקבוע שעה במסך הרשומות."
+            else "קבעתי תזכורת${formatTime(time)}."
+        RecordType.TASK -> "הוספתי לרשימה."
+        RecordType.TRIP_LOG -> "נרשם ביומן הנסיעות."
+        RecordType.NOTE -> "נשמר."
     }
 
     private fun describeRecord(type: RecordType, text: String, time: String?): String = when (type) {
