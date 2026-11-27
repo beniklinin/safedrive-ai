@@ -74,6 +74,10 @@ UI design: every screen uses the "Night" design language (`ui/theme/`, `ui/compo
 `NightTheme {}`, always RTL). Load the project skill `night-design` before building or changing a
 screen; don't hard-code colors or font sizes in a screen.
 
+Reminders (`voice/reminders/ReminderScheduler`, #54) ring once each (`RingGuard`) from an in-process
+timer or a fallback `setWindow` alarm (20% of the time left, 30 s to 10 min; no exact-alarm
+permission). While driving they are also read aloud through `VoiceController.remind`, after any
+running dialog ends (no contract change).
 The drive screen gets the orb state (`VoiceState`) and, optionally, the dialog phase
 (`StateListener.onPhase(DrivePhase)`: NONE, CONFIRM_SEND, SENT, NO_SIGNAL; default no-op). SENT only
 follows a `sendReply` that returned true; phases never carry content. `DriveActivity` listens to both

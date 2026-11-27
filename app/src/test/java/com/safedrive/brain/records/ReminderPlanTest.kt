@@ -4,6 +4,8 @@ import com.safedrive.brain.RecordType
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -69,4 +71,23 @@ class ReminderPlanTest {
     }
 
     @Test fun theLockScreenShowsNoReminderText() = assertEquals("תזכורת", ReminderNotice.PUBLIC_TITLE)
+
+    // ---------------------------------------------------------------- #54: near reminders on time
+
+    @Test fun windowIsAFifthOfTheTimeLeftBetweenThirtySecondsAndTenMinutes() {
+        assertEquals(36_000L, ReminderNotice.windowMs(3 * 60_000L)) // "בעוד 3 דקות"
+        assertEquals(10 * 60_000L, ReminderNotice.windowMs(2 * 60 * 60_000L)) // 2 h: capped
+        assertEquals(30_000L, ReminderNotice.windowMs(60_000L)) // 1 min: floor
+        assertEquals(30_000L, ReminderNotice.windowMs(0L)) // already due
+        assertEquals(30_000L, ReminderNotice.windowMs(-5_000L)) // already past
+    }
+
+    @Test fun aReminderRingsOnlyOnceButAgainAfterItsTimeChanged() {
+        val guard = RingGuard()
+        val first = ReminderNotice.ringKey("r1", "2026-11-28T08:00")
+        assertTrue(guard.firstRing(first)) // the timer
+        assertFalse(guard.firstRing(first)) // the fallback alarm, later: skipped
+        assertTrue(guard.firstRing(ReminderNotice.ringKey("r1", "2026-11-28T09:00"))) // edited time
+        assertTrue(guard.firstRing(ReminderNotice.ringKey("r2", "2026-11-28T08:00"))) // another reminder
+    }
 }

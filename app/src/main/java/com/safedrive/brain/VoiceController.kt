@@ -68,6 +68,20 @@ class VoiceController(
         }
     }
 
+    /**
+     * #54: a reminder rang. While driving it is read aloud; a running dialog is never interrupted:
+     * the reminder waits until it ends. Parked: nothing is said (the notification is enough).
+     */
+    fun remind(text: String) {
+        scope.launch {
+            if (!driving) return@launch
+            // One thread (Main): after join, nothing can slip in before the check below runs again.
+            while (job?.isActive == true) job?.join()
+            if (!driving) return@launch
+            job = scope.launch { engine.handleReminder(text) }
+        }
+    }
+
     /** A tap while something is happening = stop (spec 2.5 barge-in, button version). */
     override fun startListening() {
         scope.launch {
