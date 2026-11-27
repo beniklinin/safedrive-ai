@@ -26,7 +26,7 @@ object DriveUi {
         VoiceState.IDLE -> DriveLabels(orb = "ממתין", hint = "אפשר להגיד \"תקריא הודעות\"", big = "לחץ כדי לדבר")
         VoiceState.LISTENING -> DriveLabels(orb = "מקשיב...", hint = "מקשיב לך", big = "דבר עכשיו")
         VoiceState.THINKING -> DriveLabels(orb = "חושב...", hint = "רק רגע", big = "רגע...")
-        VoiceState.SPEAKING -> DriveLabels(orb = "מדבר", hint = "מקריא בקול", big = "לחץ כדי לעצור")
+        VoiceState.SPEAKING -> DriveLabels(orb = "מדבר", hint = "מקריא בקול", big = "לעצירה: עצור")
     }
 
     /** How long "נשלח ✓" / "אין קליטה" stay on screen when the dialog ends right after them. */
@@ -43,6 +43,12 @@ object DriveUi {
         if (latest == DrivePhase.NONE && held != null && holdsOnScreen(held) && nowMs - heldAtMs < PHASE_HOLD_MS) held
         else latest
 
-    /** "עצור" stops whatever is going on (a tap while busy = stop); there is nothing to stop while idle. */
+    /** "עצור" stops whatever is going on; there is nothing to stop while idle. Only this button stops. */
     fun stopEnabled(state: VoiceState): Boolean = state != VoiceState.IDLE
+
+    /**
+     * A tap on the talk circle only starts a turn. IDLE comes only when a conversation ends, so while
+     * busy a tap does nothing (no startListening, so it can't stop the conversation by mistake, 27.11).
+     */
+    fun talkEnabled(state: VoiceState): Boolean = state == VoiceState.IDLE
 }

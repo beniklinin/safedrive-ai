@@ -313,7 +313,7 @@ class DialogEngineTest {
         r.engine.handleIncoming(mom)
         assertEquals(1, r.sent.size) // one attempt
         assertEquals(listOf("wa-1" to "draft:תגיד לה שאני בדרך"), r.stores.drafts)
-        assertTrue(r.speaker.said.contains("השליחה נכשלה. שמרתי כטיוטה."))
+        assertTrue(r.speaker.said.contains("לא נשלח, ההודעה כבר לא זמינה. שמרתי כטיוטה."))
         assertTrue(r.speaker.said.none { it == "נשלח." })
     }
 
