@@ -127,7 +127,8 @@ The debug test screens ("Reply Debug", "Voice Debug", "STT Bench") have their ow
 | Full regression | `scripts/test-all.ps1` (Windows) / `scripts/test-all.sh` (macOS/Linux) |
 
 The regression scripts exit 2 when no device/emulator is connected (UI tests skipped); that is not
-a pass for `dev` → `main`. Backend tests need no network or API key (mock OpenAI and Anthropic APIs are
+a pass for `dev` → `main`. When UI tests ran, the scripts finish with `installDebug`, because
+`connectedAndroidTest` uninstalls the app from the device. Backend tests need no network or API key (mock OpenAI and Anthropic APIs are
 used); `npm run test:live` and `npm run eval` call the real API and cost money, so ask first.
 
 CI (`.github/workflows/ci.yml`) runs Android lint + unit tests + debug build, backend lint + tests, and gitleaks, on every

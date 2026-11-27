@@ -22,6 +22,9 @@ if (-not $adb) { $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\
 if ($LASTEXITCODE -eq 0) {
     & .\gradlew.bat connectedAndroidTest --console=plain
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # connectedAndroidTest uninstalls the app when it finishes; put the debug build back on the device.
+    & .\gradlew.bat installDebug --console=plain
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
     Write-Warning 'No device/emulator connected - skipped connectedAndroidTest. Required before dev -> main.'
     exit 2
