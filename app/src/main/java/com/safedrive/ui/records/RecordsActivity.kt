@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,48 +69,17 @@ class RecordsActivity : ComponentActivity() {
         setContent {
             val drive by DriveModeController.state.collectAsState()
             val records by repo.records.collectAsState()
-            var editing by remember { mutableStateOf<StoredRecord?>(null) }
-            var deleting by remember { mutableStateOf<StoredRecord?>(null) }
-
             NightTheme { // Night colors and type, RTL, clear of the system bars
-                if (drive.on) {
-                    DrivingBlock()
-                } else {
-                    RecordsContent(
-                        sections = RecordsView.sections(records),
-                        today = LocalDate.now(),
-                        onToggleDone = { repo.update(it.copy(done = !it.done)) },
-                        onEdit = { editing = it },
-                        onDelete = { deleting = it },
-                        onCalendar = ::addToCalendar,
-                        onShare = ::share,
-                    )
-                }
-                editing?.let { r ->
-                    EditRecordDialog(
-                        record = r,
-                        onSave = { text, time -> repo.update(r.copy(text = text, time = time)); editing = null },
-                        onDismiss = { editing = null },
-                    )
-                }
-                deleting?.let { r ->
-                    AlertDialog(
-                        onDismissRequest = { deleting = null },
-                        title = { Text("למחוק את הרשומה?") },
-                        text = { Text(r.text, style = MaterialTheme.typography.bodyLarge) },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { repo.delete(r.id); deleting = null },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("confirmDelete"),
-                            ) { ButtonLabel("למחוק", Night.Danger) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { deleting = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                ButtonLabel("ביטול", Night.TextMuted)
-                            }
-                        },
-                    )
-                }
+                RecordsScreen(
+                    driving = drive.on,
+                    sections = RecordsView.sections(records),
+                    today = LocalDate.now(),
+                    onToggleDone = { repo.update(it.copy(done = !it.done)) },
+                    onSave = { r, text, time -> repo.update(r.copy(text = text, time = time)) },
+                    onDelete = { repo.delete(it.id) },
+                    onCalendar = ::addToCalendar,
+                    onShare = ::share,
+                )
             }
         }
     }
@@ -139,6 +109,71 @@ class RecordsActivity : ComponentActivity() {
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, failure, Toast.LENGTH_SHORT).show()
         }
+    }
+}
+
+/**
+ * The whole screen, stateless apart from which dialog is open. While [driving] nothing of a record
+ * is shown: the list gives way to [DrivingBlock], and an open edit / delete dialog (which shows the
+ * record's text) is closed, not just hidden, so it doesn't pop back when the car stops (Beni, #38).
+ */
+@Composable
+fun RecordsScreen(
+    driving: Boolean,
+    sections: List<RecordSection>,
+    today: LocalDate,
+    onToggleDone: (StoredRecord) -> Unit,
+    onSave: (record: StoredRecord, text: String, time: String?) -> Unit,
+    onDelete: (StoredRecord) -> Unit,
+    onCalendar: (StoredRecord) -> Unit,
+    onShare: (RecordSection) -> Unit,
+) {
+    var editing by remember { mutableStateOf<StoredRecord?>(null) }
+    var deleting by remember { mutableStateOf<StoredRecord?>(null) }
+    // Driving: close any open dialog for good (not on screen meanwhile: the return below skips them).
+    LaunchedEffect(driving) {
+        if (driving) {
+            editing = null
+            deleting = null
+        }
+    }
+    if (driving) {
+        DrivingBlock()
+        return
+    }
+    RecordsContent(
+        sections = sections,
+        today = today,
+        onToggleDone = onToggleDone,
+        onEdit = { editing = it },
+        onDelete = { deleting = it },
+        onCalendar = onCalendar,
+        onShare = onShare,
+    )
+    editing?.let { r ->
+        EditRecordDialog(
+            record = r,
+            onSave = { text, time -> onSave(r, text, time); editing = null },
+            onDismiss = { editing = null },
+        )
+    }
+    deleting?.let { r ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("למחוק את הרשומה?") },
+            text = { Text(r.text, style = MaterialTheme.typography.bodyLarge) },
+            confirmButton = {
+                TextButton(
+                    onClick = { onDelete(r); deleting = null },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirmDelete"),
+                ) { ButtonLabel("למחוק", Night.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    ButtonLabel("ביטול", Night.TextMuted)
+                }
+            },
+        )
     }
 }
 
