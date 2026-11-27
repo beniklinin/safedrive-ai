@@ -16,13 +16,16 @@ import androidx.core.app.NotificationManagerCompat
 import com.safedrive.brain.records.ReminderAlarm
 import com.safedrive.brain.records.ReminderNotice
 import com.safedrive.brain.records.ReminderPlan
+import com.safedrive.brain.records.RingGuard
 import com.safedrive.system.DriveModeController
 import com.safedrive.brain.records.Records
 import com.safedrive.brain.records.StoredRecord
 import com.safedrive.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "SafeDriveReminders"
@@ -32,13 +35,25 @@ private const val EXTRA_RECORD_ID = "recordId"
 /**
  * Rings dictated reminders at their time (#28 step 2, SPEC 2.7 "תזכורת: טקסט + תאריך ושעה + התראה").
  *
- * Keeps one alarm per pending reminder in sync with the records file. `setWindow` rings within
- * [ReminderNotice.WINDOW_MS] (10 min) after the time and needs no exact-alarm permission. Logs carry
- * ids only. Lock screen: "תזכורת" without the text. Drive Mode: silent, no heads-up.
+ * Keeps one alarm per pending reminder in sync with the records file. No exact-alarm permission.
+ * Logs carry ids only. Lock screen: "תזכורת" without the text. Drive Mode: silent, no heads-up, and
+ * the reminder is read aloud (#54).
+ *
+ * #54, two layers, each reminder rings once ([RingGuard]):
+ * - an in-process timer that rings at the exact time while the process lives (Drive Mode's foreground
+ *   service keeps it alive);
+ * - a fallback `setWindow` alarm with [ReminderNotice.windowMs] (20% of the time left, 30 s – 10 min;
+ *   Android 12+ treats under 10 minutes as best effort).
  */
 object ReminderScheduler {
     private val scheduled = mutableSetOf<String>()
     private var started = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val timers = mutableMapOf<String, Pair<Long, Job>>()
+    private val guard = RingGuard()
+
+    /** Set by VoiceBrainInstaller: reads a reminder aloud (only while driving; see VoiceController.remind). */
+    @Volatile var voice: ((String) -> Unit)? = null
 
     /** Call once per process (app start, boot): follows every change to the records. */
     @Synchronized
@@ -47,7 +62,7 @@ object ReminderScheduler {
         started = true
         val app = context.applicationContext
         val repo = Records.repository(app.filesDir)
-        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+        scope.launch {
             repo.records.collect { sync(app, ReminderPlan.alarms(it, System.currentTimeMillis())) }
         }
     }
@@ -57,10 +72,42 @@ object ReminderScheduler {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val wanted = alarms.associateBy { it.recordId }
         (scheduled - wanted.keys).forEach { id -> am.cancel(pending(context, id)) }
-        alarms.forEach { a -> am.setWindow(AlarmManager.RTC_WAKEUP, a.atMillis, ReminderNotice.WINDOW_MS, pending(context, a.recordId)) }
+        val now = System.currentTimeMillis()
+        alarms.forEach { a ->
+            val window = ReminderNotice.windowMs(a.atMillis - now)
+            am.setWindow(AlarmManager.RTC_WAKEUP, a.atMillis, window, pending(context, a.recordId))
+        }
+        syncTimers(context, wanted, now)
         scheduled.clear()
         scheduled += wanted.keys
         Log.d(TAG, "scheduled=${scheduled.size}")
+    }
+
+    /** In-process timers: one per pending reminder; a changed time restarts it, a removed one stops. */
+    private fun syncTimers(context: Context, wanted: Map<String, ReminderAlarm>, now: Long) {
+        (timers.keys - wanted.keys).forEach { id -> timers.remove(id)?.second?.cancel() }
+        wanted.values.forEach { a ->
+            val current = timers[a.recordId]
+            if (current != null && current.first == a.atMillis && current.second.isActive) return@forEach
+            current?.second?.cancel()
+            timers[a.recordId] = a.atMillis to scope.launch {
+                delay(a.atMillis - now)
+                ring(context, a.recordId)
+            }
+        }
+    }
+
+    /**
+     * Rings the reminder [recordId] once: from the timer or the alarm, whichever comes first. Looks
+     * it up again (it may have been edited, deleted or ticked off meanwhile).
+     */
+    internal fun ring(context: Context, recordId: String) {
+        val record = Records.repository(context.applicationContext.filesDir).records.value
+            .firstOrNull { it.id == recordId && !it.done } ?: return
+        if (!guard.firstRing(ReminderNotice.ringKey(record.id, record.time))) return
+        context.getSystemService(AlarmManager::class.java)?.cancel(pending(context, record.id))
+        notify(context, record)
+        voice?.invoke(record.text) // spoken only while driving (VoiceController.remind)
     }
 
     /** Distinct per reminder through its data URI (not a hash), so two reminders never overwrite each other. */
@@ -123,9 +170,7 @@ object ReminderScheduler {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = ReminderScheduler.recordId(intent) ?: return
-        val record = Records.repository(context.applicationContext.filesDir).records.value
-            .firstOrNull { it.id == id && !it.done } ?: return
-        ReminderScheduler.notify(context, record)
+        ReminderScheduler.ring(context, id) // skipped if the in-process timer already rang it
     }
 }
 

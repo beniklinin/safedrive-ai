@@ -90,6 +90,15 @@ class DialogEngine(
         }
     }
 
+    /**
+     * #54: a reminder rang while driving. Says it aloud: the driver's own dictation, never message
+     * content. Asks nothing and never sends (the notification stays on the phone as well).
+     */
+    suspend fun handleReminder(text: String) = session {
+        log.log("⏰ reminder (${text.length} chars)")
+        speak("תזכורת: $text")
+    }
+
     /** The driver pressed the button / tapped the screen. */
     suspend fun handleUserTurn() = session {
         val heard = listen(ListenMode.COMMAND, timeouts.commandMs) ?: return@session

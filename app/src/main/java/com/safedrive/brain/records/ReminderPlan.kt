@@ -8,6 +8,19 @@ import java.time.format.DateTimeParseException
 /** One alarm to set: when [atMillis] comes, show the reminder [recordId]. */
 data class ReminderAlarm(val recordId: String, val atMillis: Long)
 
+/**
+ * #54: each reminder rings once, whether the in-process timer or the fallback alarm gets there first.
+ * Keyed by [ReminderNotice.ringKey]. Lives for the process (if the process died, the timer never ran,
+ * so the alarm is the only one left to ring).
+ */
+class RingGuard {
+    private val rung = mutableSetOf<String>()
+
+    /** True the first time for [key], false after that. */
+    @Synchronized
+    fun firstRing(key: String): Boolean = rung.add(key)
+}
+
 /** How a reminder notification is shown (Beni's review of #30). Pure, so it is unit-tested. */
 data class ReminderStyle(val channelId: String, val channelName: String, val urgent: Boolean, val silent: Boolean)
 
@@ -18,6 +31,23 @@ object ReminderNotice {
      * to 75% of the time left: measured on the phone with #31's timer.) No exact-alarm permission.
      */
     const val WINDOW_MS = 10 * 60_000L
+
+    /** The smallest window asked for (#54, approved by Beni). */
+    const val MIN_WINDOW_MS = 30_000L
+
+    /**
+     * #54: the window for one alarm, from the time left when it is set: 20% of it, between
+     * [MIN_WINDOW_MS] and [WINDOW_MS] (3 min → 36 s, 2 h → 10 min, already past → 30 s). Android 12+
+     * treats anything under 10 minutes as best effort only, so near reminders also get an in-process
+     * timer (ReminderScheduler); this window keeps the fallback alarm as tight as the system allows.
+     */
+    fun windowMs(leftMs: Long): Long = (leftMs / 5).coerceIn(MIN_WINDOW_MS, WINDOW_MS)
+
+    /**
+     * The key for "this reminder already rang": the id plus its time, so a reminder whose time was
+     * edited after it rang rings again at the new time.
+     */
+    fun ringKey(recordId: String, time: String?): String = "$recordId@${time.orEmpty()}"
 
     /**
      * While Drive Mode is on: a low-importance, silent channel (no heads-up popping over the drive
