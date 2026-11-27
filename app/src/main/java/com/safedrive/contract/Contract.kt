@@ -40,7 +40,11 @@ interface Brain {
     fun driveMode(on: Boolean)
 }
 
-/** הקול (השותף). כפתור המסך או ההגה (בני) קורא לו. */
+/**
+ * הקול (השותף). כפתור המסך או ההגה (בני) קורא לו.
+ * startListening(): כשאין שיחה פעילה, מתחיל תור הקשבה. כשיש שיחה פעילה, עוצר אותה (ולעולם לא שולח).
+ * מסך הנהיגה קורא לה באמצע שיחה רק מכפתור "עצור". נגיעה בעיגול באמצע שיחה לא קוראת לה (27.11).
+ */
 interface Voice {
     fun startListening()
     fun setStateListener(listener: StateListener?)
@@ -56,6 +60,9 @@ fun interface StateListener {
 
 /** המערכת (בני). המוח קורא לה רק אחרי ״שלח״ מפורש של הנהג. */
 fun interface MessageSender {
-    /** @return true אם התשובה נשלחה */
+    /**
+     * @return true אם התשובה נשלחה. false = לא נשלחה, כי ההתראה המקורית או כפתור התשובה שלה כבר לא
+     * קיימים (נפתחה, נמחקה או הוחלפה). המוח שומר טיוטה ולא מדווח SENT.
+     */
     fun sendReply(id: String, text: String): Boolean
 }

@@ -302,7 +302,7 @@ class DialogEngine(
                     } else {
                         phase(DrivePhase.NONE)
                         drafts.saveDraft(messageId, draft, recipient)
-                        speak(if (fromSaved) "אי אפשר לשלוח את הטיוטה הזו יותר. היא נשארת שמורה." else "השליחה נכשלה. שמרתי כטיוטה.")
+                        speak(if (fromSaved) "אי אפשר לשלוח את הטיוטה הזו יותר. היא נשארת שמורה." else "לא נשלח, ההודעה כבר לא זמינה. שמרתי כטיוטה.")
                     }
                     return
                 }
