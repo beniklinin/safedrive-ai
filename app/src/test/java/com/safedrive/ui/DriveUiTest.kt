@@ -94,4 +94,15 @@ class DriveUiTest {
         assertTrue(DriveUi.stopEnabled(VoiceState.THINKING))
         assertTrue(DriveUi.stopEnabled(VoiceState.SPEAKING))
     }
+
+    @Test fun talkCircleOnlyStartsATurnNeverStops() {
+        assertTrue(DriveUi.talkEnabled(VoiceState.IDLE))
+        assertFalse(DriveUi.talkEnabled(VoiceState.LISTENING))
+        assertFalse(DriveUi.talkEnabled(VoiceState.THINKING))
+        assertFalse(DriveUi.talkEnabled(VoiceState.SPEAKING))
+    }
+
+    @Test fun speakingPointsToTheStopButtonNotTheCircle() {
+        assertEquals("לעצירה: עצור", DriveUi.labels(VoiceState.SPEAKING).big)
+    }
 }

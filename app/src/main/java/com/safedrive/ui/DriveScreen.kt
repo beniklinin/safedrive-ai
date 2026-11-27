@@ -92,9 +92,12 @@ fun DriveModeScreen(
             Text("מצב נהיגה", style = MaterialTheme.typography.headlineMedium, color = Night.Text, modifier = Modifier.weight(1f))
             StatusChip(chip)
         }
-        // The whole middle is the tap target (SPEC 5: a tap anywhere = start listening).
+        // The whole middle is the tap target (SPEC 5: a tap anywhere = start listening). Mid-conversation
+        // it does nothing: only "עצור" stops (DriveUi.talkEnabled).
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().clickable { onTalk() }.testTag("talkArea"),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .clickable(enabled = DriveUi.talkEnabled(state)) { onTalk() }
+                .testTag("talkArea"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
