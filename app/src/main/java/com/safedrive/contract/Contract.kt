@@ -40,7 +40,11 @@ interface Brain {
     fun driveMode(on: Boolean)
 }
 
-/** הקול (השותף). כפתור המסך או ההגה (בני) קורא לו. */
+/**
+ * הקול (השותף). כפתור המסך או ההגה (בני) קורא לו.
+ * startListening(): כשאין שיחה פעילה, מתחיל תור הקשבה. כשיש שיחה פעילה, עוצר אותה (ולעולם לא שולח).
+ * מסך הנהיגה קורא לה באמצע שיחה רק מכפתור "עצור". נגיעה בעיגול באמצע שיחה לא קוראת לה (27.11).
+ */
 interface Voice {
     fun startListening()
     fun setStateListener(listener: StateListener?)

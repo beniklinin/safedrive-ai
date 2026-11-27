@@ -57,6 +57,24 @@ class DriveScreenTest {
     }
 
     @Test
+    fun talkTapDoesNothingDuringAConversation() {
+        var state by mutableStateOf(VoiceState.LISTENING)
+        var taps = 0
+        var stops = 0
+        compose.setContent {
+            NightTheme { DriveModeScreen(state, chip = "ידני", onTalk = { taps++ }, onStop = { stops++ }, onExit = {}) }
+        }
+        for (busy in listOf(VoiceState.LISTENING, VoiceState.THINKING, VoiceState.SPEAKING)) {
+            state = busy
+            compose.waitForIdle()
+            compose.onNodeWithTag("talkArea").performClick()
+            compose.onNodeWithTag("stopButton").performClick()
+        }
+        assertEquals(0, taps) // a mid-conversation tap never reaches startListening
+        assertEquals(3, stops) // only "עצור" stops
+    }
+
+    @Test
     fun stopWorksWhileSpeaking() {
         var stops = 0
         compose.setContent {
