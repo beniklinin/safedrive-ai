@@ -1,0 +1,35 @@
+{
+  "name": "safedrive-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SafeDrive AI proxy: hides the AI provider key (OpenAI or Anthropic), rate-limits, and exposes POST /ai for the Android app.",
+  "type": "module",
+  "main": "src/server.ts",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "dev": "node --watch --env-file=.env src/server.ts",
+    "typecheck": "tsc -p .",
+    "test": "npm run typecheck && node --test \"test/*.test.ts\"",
+    "test:unit": "node --test test/server.test.ts",
+    "test:e2e": "node --test test/e2e.test.ts",
+    "test:security": "node --test test/security.test.ts",
+    "test:regression": "node --test test/regression.test.ts",
+    "test:live": "node --env-file=.env --test test/e2e.test.ts",
+    "eval": "node --env-file=.env eval/run.ts",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "openai": "^7.60.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.6",
+    "eslint": "^10.14.0",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.72.2"
+  }
+}

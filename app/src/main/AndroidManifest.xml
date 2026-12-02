@@ -1,11 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- system/ Drive Mode: car detection over Bluetooth + ongoing notification. Requested only when needed. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Dictated reminders (#28): re-create their alarms after a reboot. Install-time, no prompt. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Install-time only: lets DriveModeService keep the microphone with the screen off. RECORD_AUDIO itself is asked in MainActivity. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+    <!-- voice/ + brain/: speech recognition and the AI backend. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Install-time (never asked): a short vibration when the mic opens (voice/ListenCues). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Android 11+ package visibility: needed to find the speech recognizer and TTS engines. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.SafeDrive">
         <activity
             android:name=".ui.MainActivity"
             android:exported="true">
@@ -14,6 +44,72 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- First-run wizard (SPEC 5); MainActivity opens it until it is finished. -->
+        <activity
+            android:name=".ui.OnboardingActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false" />
+
+        <!-- Drive screen (SPEC 5), opened from the main screen. -->
+        <activity
+            android:name=".ui.DriveActivity"
+            android:exported="false" />
+
+        <!-- "הרשומות שלי" (#28 step 3): the driver's dictated records, only when Drive Mode is off. -->
+        <activity
+            android:name=".ui.records.RecordsActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".system.SafeDriveNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- connectedDevice when the car starts Drive Mode, specialUse for the manual switch, plus
+             microphone when it was started with the app in front and RECORD_AUDIO granted. -->
+        <service
+            android:name=".system.DriveModeService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|specialUse|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Drive Mode switched on manually: keeps the hands-free driving assistant active while the user drives." />
+        </service>
+
+        <!-- ACL broadcasts are protected (only the system can send them), so exporting is safe. -->
+        <receiver
+            android:name=".system.CarConnectionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+        <!-- Dictated reminders (#28 step 2): ring at their time, and come back after a reboot. -->
+        <receiver
+            android:name=".voice.reminders.ReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".voice.reminders.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Manual Drive Mode time limit (DECISIONS 2026-11-23). Only our own alarm sends it. -->
+        <receiver
+            android:name=".system.DriveModeTimeoutReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
