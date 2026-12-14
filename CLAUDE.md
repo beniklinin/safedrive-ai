@@ -74,6 +74,10 @@ UI design: every screen uses the "Night" design language (`ui/theme/`, `ui/compo
 `NightTheme {}`, always RTL). Load the project skill `night-design` before building or changing a
 screen; don't hard-code colors or font sizes in a screen.
 
+Project skills (`.claude/skills/`), always use them: `safedrive-design` for any UI work (quick rules;
+`night-design` has the details), `safedrive-security` before every PR, `safedrive-release` before
+`dev` → `main`, a version tag or a demo build.
+
 Reminders (`voice/reminders/ReminderScheduler`, #54) ring once each (`RingGuard`) from an in-process
 timer or a fallback `setWindow` alarm (20% of the time left, 30 s to 10 min; no exact-alarm
 permission). While driving they are also read aloud through `VoiceController.remind`, after any
