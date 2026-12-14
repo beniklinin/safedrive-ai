@@ -50,6 +50,10 @@ Android app  ──HTTPS──▶  Backend (Node + TS, Railway)  ──▶  Supa
                                                       └──▶  AI providers (STT, LLM, TTS)
 ```
 
+- **Demo mode is the default build** (`BuildConfig.MOCK_AI`, 2026-12-14): the hosted backend and its keys
+  were deleted on purpose. `mock/MockAiClient` replaces `ProxyAiClient` in `VoiceBrainInstaller`, and
+  `PROXY_URL` / `PROXY_SECRET` are compiled blank. Speech, "לשלוח?" and the send stay real. Back to a
+  server: `safedrive.mock=false` (`local.properties` or `-P`). Keep `ProxyAiClient` and `backend/` working.
 - The app talks **only** to our backend. It never calls Supabase or an AI provider directly and
   never holds their keys.
 - The backend owns all secrets, per-user rate limits, and every call to Supabase and the AI providers.

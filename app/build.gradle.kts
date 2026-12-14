@@ -15,6 +15,12 @@ val localProps = Properties().apply {
 
 fun localProp(name: String): String = (localProps.getProperty(name) ?: "").replace("\"", "\\\"")
 
+// Demo mode (default): the AI is simulated on the phone (mock/MockAiClient) and the app never calls the
+// backend. Back to a real server: safedrive.mock=false in local.properties, or -Psafedrive.mock=false.
+val mockAi = (providers.gradleProperty("safedrive.mock").orNull ?: localProp("safedrive.mock")).trim().ifBlank { "true" }.also {
+    require(it == "true" || it == "false") { "safedrive.mock must be true or false. Got: $it" }
+}.toBoolean()
+
 // Security rule 3 (CLAUDE.md): app <-> backend is HTTPS only. Blank = AI offline (allowed).
 val proxyUrl = localProp("safedrive.proxyUrl").also {
     require(it.isBlank() || it.startsWith("https://")) {
@@ -34,8 +40,10 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "PROXY_URL", "\"$proxyUrl\"")
-        buildConfigField("String", "PROXY_SECRET", "\"${localProp("safedrive.proxySecret")}\"")
+        buildConfigField("boolean", "MOCK_AI", "$mockAi")
+        // Demo builds carry no server address and no secret, even if local.properties still has them.
+        buildConfigField("String", "PROXY_URL", "\"${if (mockAi) "" else proxyUrl}\"")
+        buildConfigField("String", "PROXY_SECRET", "\"${if (mockAi) "" else localProp("safedrive.proxySecret")}\"")
         // Manual Drive Mode turns itself off after this many minutes without the car (DECISIONS 2026-11-23).
         // Override in local.properties only to test on the phone (e.g. 2).
         buildConfigField("int", "MANUAL_TIMEOUT_MIN", localProp("safedrive.manualTimeoutMin").ifBlank { "60" })

@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.safedrive.BuildConfig
 import com.safedrive.system.BluetoothAccess
 import com.safedrive.system.Car
 import com.safedrive.system.DriveModeController
@@ -152,6 +153,7 @@ fun SettingsContent(
     onMuteGroups: (Boolean) -> Unit,
     onFix: (Feature) -> Unit,
     onWipe: () -> Unit,
+    demo: Boolean = BuildConfig.MOCK_AI,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -184,9 +186,13 @@ fun SettingsContent(
             CardTitle("פרטיות")
             BodyText("מה נשלח לענן?")
             HintText("• הדיבור שלך עובר לזיהוי הדיבור של Google בטלפון, וייתכן שהוא מעובד בענן של Google.")
-            HintText("• מה שאמרת, כטקסט, עובר לשרת שלנו ומשם לספק ה-AI כשצריך להבין בקשה שאינה פקודה פשוטה.")
-            HintText("• כשמבקשים לסכם הודעה או לנסח תשובה, הטקסט שלה ושם השולח עוברים לשרת שלנו ומשם לספק ה-AI. ההקראה עצמה נעשית בטלפון.")
-            HintText("• השרת שלנו לא שומר שום הודעה ושום הקלטה.")
+            if (demo) {
+                HintText("• מצב הדגמה: אין שרת ואין ספק AI. הבנת הבקשות וניסוח התשובות נעשים בטלפון, לפי כללים פשוטים.")
+            } else {
+                HintText("• מה שאמרת, כטקסט, עובר לשרת שלנו ומשם לספק ה-AI כשצריך להבין בקשה שאינה פקודה פשוטה.")
+                HintText("• כשמבקשים לסכם הודעה או לנסח תשובה, הטקסט שלה ושם השולח עוברים לשרת שלנו ומשם לספק ה-AI. ההקראה עצמה נעשית בטלפון.")
+                HintText("• השרת שלנו לא שומר שום הודעה ושום הקלטה.")
+            }
             HintText("• בטלפון נשמרים רק הרכב שבחרת, ההגדרות, והרשומות שהכתבת (פתקים, תזכורות, משימות). הודעות שמגיעות אליך לא נשמרות.")
             if (missing.isEmpty()) {
                 Text("כל ההרשאות מאושרות.  ✓", style = MaterialTheme.typography.bodyLarge, color = Night.Accent)

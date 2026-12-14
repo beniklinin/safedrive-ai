@@ -24,13 +24,14 @@ and wait for their results.
 
 ## 3. Build the APK
 
-- [ ] `local.properties` has the real `safedrive.proxyUrl` and `proxySecret`, and no
+- [ ] Demo build (default): `safedrive.mock` is unset or `true`. Server build: `safedrive.mock=false`, with
+  the real `safedrive.proxyUrl` and `proxySecret`. Either way, no
   `safedrive.manualTimeoutMin` test override.
 - [ ] `./gradlew assembleDebug assembleRelease` passes.
 - [ ] Install `app/build/outputs/apk/debug/app-debug.apk` with `./gradlew installDebug`. The release
   APK is unsigned (no signing config yet), so it can't be installed.
 - [ ] Installed: `adb shell pm list packages | grep safedrive`.
-- [ ] The APK stays on team devices: it contains the shared secret (`docs/DECISIONS.md`).
+- [ ] The APK stays on team devices: a server build contains the shared secret (`docs/DECISIONS.md`).
 
 ## 4. Phone test, by voice
 

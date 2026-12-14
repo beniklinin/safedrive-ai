@@ -50,13 +50,16 @@ If a secret was ever committed, deleting it is not enough: tell the user, and ro
 
 ## 4. Works on mocks, without network
 
-There is no "mock mode" switch. It means two things: the mocks in `mock/`, and a blank
-`safedrive.proxyUrl`, which runs the AI offline.
+Demo mode (`BuildConfig.MOCK_AI`) is the default build: `mock/MockAiClient` replaces the server.
+`safedrive.mock=false` brings the server client back.
 
+- [ ] The default is still `true`, and a demo build has a blank `PROXY_URL` and `PROXY_SECRET`
+  (`MockAiClientTest`). Both modes compile: `./gradlew compileDebugKotlin -Psafedrive.mock=false`.
+- [ ] `MockAiClient` uses no network and no logging, and drafts only the driver's words or the fixed line.
 - [ ] Tests need no network, key or real server:
   `./gradlew testDebugUnitTest` and `cd backend && npm run lint && npm test`.
   Don't run `test:live` or `eval`: they cost money.
 - [ ] Mocks still implement the whole contract, log no content and send nothing real.
-- [ ] If the diff touches AI calls or the dialog: with the proxy unreachable the app doesn't hang or
+- [ ] If the diff touches AI calls or the dialog: with `safedrive.mock=false` and the proxy unreachable, the app doesn't hang or
   crash, says there is no connection, and still asks "לשלוח?" before any send
   (`offlineDraftUsesDriverWordsButStillNeedsConfirmation`, `offlineUtteranceIsSavedAsNote`).
