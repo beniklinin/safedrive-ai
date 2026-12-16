@@ -20,7 +20,7 @@ class SettingsTest {
 
     private val events = mutableListOf<String>()
 
-    private fun show(carName: String? = "My Car", missing: List<Feature> = emptyList()) {
+    private fun show(carName: String? = "My Car", missing: List<Feature> = emptyList(), demo: Boolean = true) {
         compose.setContent {
             SettingsContent(
                 carName = carName,
@@ -35,6 +35,7 @@ class SettingsTest {
                 onMuteGroups = { events += "mute=$it" },
                 onFix = { events += "fix=$it" },
                 onWipe = { events += "wipe" },
+                demo = demo,
             )
         }
     }
@@ -54,6 +55,13 @@ class SettingsTest {
         compose.onNodeWithText("החלפת רכב").performClick()
         compose.onNodeWithText("הסרת רכב").performClick()
         assertEquals(listOf("choose", "remove"), events)
+    }
+
+    @Test
+    fun demoModeSaysThereIsNoServer() {
+        show(demo = true)
+        compose.onNodeWithText("אין שרת ואין ספק AI", substring = true).assertExists()
+        compose.onNodeWithText("לשרת שלנו", substring = true).assertDoesNotExist()
     }
 
     @Test

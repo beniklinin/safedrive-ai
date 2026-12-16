@@ -1,5 +1,7 @@
 # backend/ – השותף
 
+> **השרת המתארח לא פעיל** (נמחק בכוונה אחרי ההגשה, יחד עם מפתח ה-OpenAI). הקוד נשמר ונבדק ב-CI. האפליקציה רצה כברירת מחדל במצב הדגמה, בלי שרת. כדי להתחבר לשרת חדש: `safedrive.mock=false` ב-`local.properties`.
+
 שרת מתווך ב-**Node.js + TypeScript**, רץ ב-**Railway**. מסתיר את מפתח ה-API, מגביל קצב בקשות, ומספק לאפליקציה:
 
 - `POST /ai` עם `{task, input, context}` והכותרת `x-safedrive-secret`

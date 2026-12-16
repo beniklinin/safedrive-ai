@@ -3,6 +3,7 @@ package com.safedrive.voice
 import android.content.Context
 import android.util.Log
 import com.safedrive.BuildConfig
+import com.safedrive.brain.AiClient
 import com.safedrive.brain.DialogEngine
 import com.safedrive.brain.DialogLog
 import com.safedrive.brain.InMemoryStores
@@ -14,6 +15,7 @@ import com.safedrive.voice.reminders.ReminderScheduler
 import com.safedrive.brain.VoiceController
 import com.safedrive.contract.MessageSender
 import com.safedrive.contract.SafeDrive
+import com.safedrive.mock.MockAiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,7 +78,9 @@ object VoiceBrainInstaller {
         val focus = AudioFocusManager(app)
         val tts = AndroidTts(app, focus, log)
         val ears = AndroidSpeechInput(app, focus, log)
-        val ai = ProxyAiClient(BuildConfig.PROXY_URL, BuildConfig.PROXY_SECRET)
+        val ai: AiClient =
+            if (BuildConfig.MOCK_AI) MockAiClient() // demo mode: no server
+            else ProxyAiClient(BuildConfig.PROXY_URL, BuildConfig.PROXY_SECRET)
         val drafts = InMemoryStores() // reply drafts: memory only (rule 1)
         val records = Records.repository(app.filesDir) // the driver's dictated records: kept on the phone (SPEC 2.7)
         val relay = StateRelay()
@@ -87,7 +91,8 @@ object VoiceBrainInstaller {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = VoiceController(engine, tts, scope, log, relay)
 
-        if (BuildConfig.PROXY_URL.isBlank()) log.log("⚠️ safedrive.proxyUrl missing in local.properties: AI runs offline")
+        if (BuildConfig.MOCK_AI) log.log("demo mode: AI simulated on the phone, no server")
+        else if (BuildConfig.PROXY_URL.isBlank()) log.log("⚠️ safedrive.proxyUrl missing in local.properties: AI runs offline")
 
         return VoiceBrain(controller) {
             controller.setStateListener(null)
